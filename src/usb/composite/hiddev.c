@@ -95,7 +95,9 @@ static void hid_request_handler(USB_SETUP_REQ * request)
 		{
 		case USB_DESCR_TYP_REPORT:
 			PRINT("- USB_DESCR_TYP_REPORT\n");
-			ctrl_start_load_block(report_desc, sizeof(report_desc));
+			ctrl_start_load_block(report_desc,
+				sizeof(report_desc) < request->wLength ?
+				sizeof(report_desc) : request->wLength);
 			break;
 
 		default:
