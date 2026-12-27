@@ -5,7 +5,8 @@ Hardware details and information to build an open firmware for Bluetooth LED bad
 ## Supported Hardware
 
 > **Warning: Flashing this firmware on an unsupported badge can brick it permanently.**
-> The OEM firmware is read-protected and cannot be dumped, so there is no recovery path once overwritten.
+> The OEM firmware is read-protected. A copy of the original firmware for the supported
+> CH582M badge is linked under [Restoring the original firmware](#restoring-the-original-firmware).
 > See [#59](https://github.com/fossasia/badgemagic-firmware/issues/59) for a real example of this happening.
 
 This firmware targets **one specific badge variant**:
@@ -298,6 +299,77 @@ For more detail of how to config a gatt service, see [BLE GATT](https://www.blue
 ### Add a new USB Composite Device
 
 To add a new custom USB Composite Device (e.g., keyboard, mouse, speaker, etc.), duplicate `src/usb/composite/hiddev.c`. Rename and configure the file according to the Device Class you intend to implement, then call your device's `xxx_init()` function in `usb_start()` to initialize it. Each device class has specific specifications, so be sure to refer to them when implementing your new device.
+
+## Memory layout
+
+The CH582M has 512 KiB of flash, split into four areas, and 32 KiB of RAM.
+`wchisp flash` only writes the first area; `wchisp eeprom` only writes the second.
+
+| Address range         | Size    | Area         | Written with          | Contents |
+|-----------------------|---------|--------------|-----------------------|----------|
+| `0x00000`–`0x6FFFF`   | 448 KiB | Code flash   | `wchisp flash`        | The firmware itself |
+| `0x70000`–`0x77FFF`   | 32 KiB  | Data flash (EEPROM) | `wchisp eeprom write` | Settings and saved state |
+| `0x78000`–`0x7DFFF`   | 24 KiB  | Bootloader   | not writable          | WCH ISP bootloader (`BTVER 02.40`), the part that answers `wchisp` |
+| `0x7E000`–`0x7FFFF`   | 8 KiB   | Info         | `wchisp config`       | Chip configuration word and unique ID |
+| `0x20000000`–`0x20007FFF` | 32 KiB | RAM       | –                     | |
+
+The bootloader and the info area survive any `wchisp flash`, which is why a
+badge can always be brought back into ISP mode and flashed again.
+
+How the original (OEM) firmware uses these areas, as found on a 2-key USB-C
+badge:
+
+- **Code flash:** the firmware image occupies `0x00000`–`0x34FBF`. The factory
+  default message bitmap sits at `0x30000`. Everything above `0x35000` is blank.
+- **Data flash:** a small header starting with `WAN` at offset `0x0000`, a few
+  settings pages up to `0x03FF` and one at `0x7E00`. The rest is blank, and
+  the firmware expects it to be blank: it writes saved messages there without
+  erasing first.
+
+## Restoring the original firmware
+
+Flashing this firmware overwrites the code flash, and running it writes its own
+settings to the data flash. To go back to the manufacturer's firmware both
+areas have to be put back.
+
+> **Note:** These images are not built, hosted or checked by this project. They
+> are copies of the manufacturer's firmware read from a 2-key USB-C CH582M
+> badge (11×44 LEDs, bootloader `02.40`) and shared by a community member on
+> an anonymous file host. The links can disappear or change: always compare the
+> SHA-256 before flashing, and do not flash them on any other badge.
+
+| File | Area | Size | SHA-256 |
+|------|------|------|---------|
+| [`oem_firmware_badge1.bin`](https://anondrop.net/zdxgyk5bny5f6j7axpba) | Code flash  | 217088 bytes | `d214f2b0481c850c482d0dfe9aa88aa3a493be03685d40f7e8217dfeb318d08e` |
+| [`oem_eeprom.bin`](https://anondrop.net/yzz3josxhiiyqfk5ldna)          | Data flash  | 32768 bytes  | `3991a1e10960a802a030fbc453c23a5d16c67601de5fd1da0d00e50fbd55ace1` |
+
+Check the downloads:
+
+```sh
+sha256sum oem_firmware_badge1.bin oem_eeprom.bin
+```
+
+Put the badge in ISP mode (see [Installation](#installation)) and write the
+code flash:
+
+```sh
+wchisp flash oem_firmware_badge1.bin
+```
+
+`wchisp` erases, writes, verifies and then resets the badge, so enter ISP mode
+again and write the data flash:
+
+```sh
+wchisp eeprom erase
+wchisp eeprom write oem_eeprom.bin
+```
+
+Do not skip the data flash. With the original firmware running on top of
+leftover data, the first messages may look fine while later ones show up as
+garbage.
+
+To return to this firmware afterwards, flash it again as described in
+[Installation](#installation).
 
 ## Hardware Information
 
