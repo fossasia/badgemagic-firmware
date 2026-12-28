@@ -3,6 +3,7 @@
 #include "leddrv.h"
 #include "debug.h"
 #include "legacyctrl.h"
+#include "config.h"
 #include "CH58x_common.h"
 #include "usb/usb.h"
 
@@ -40,7 +41,7 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 		return -1;
 	}
 
-	if (!authorized) {
+	if (badge_cfg.ble_security && !authorized) {
 		if (!memcmp(val, "wang", 4)) {
 			char buf[32];
 			int blen = snprintf(buf, sizeof(buf), "BLE: rejected - not authed\n");
@@ -67,7 +68,7 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 				return 0;
 			} else {
 				char buf[48];
-				int blen = snprintf(buf, sizeof(buf), "BLE: wrong code got=%04d exp=%04d\n", attempt, auth_code);
+				int blen = snprintf(buf, sizeof(buf), "BLE: wrong code got=%04d\n", attempt);
 				cdc_tx_poll((uint8_t *)buf, blen, 10);
 				return -5;
 			}
