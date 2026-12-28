@@ -68,7 +68,7 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 				return 0;
 			} else {
 				char buf[48];
-				int blen = snprintf(buf, sizeof(buf), "BLE: wrong code got=%04d exp=%04d\n", attempt, auth_code);
+				int blen = snprintf(buf, sizeof(buf), "BLE: wrong code got=%04d\n", attempt);
 				cdc_tx_poll((uint8_t *)buf, blen, 10);
 				return -5;
 			}
