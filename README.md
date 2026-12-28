@@ -287,22 +287,61 @@ BUILD_DIR=custom-dir-if-needed make isp
 Download the binary matching your hardware from
 [releases](https://github.com/fossasia/badgemagic-firmware/releases):
 
-- `badgemagic-4key-<rev>.bin` — 4-key badges
-- `badgemagic-2key-<rev>.bin` — 2-key badges
+| Badge | File |
+|-------|------|
+| First-gen (Micro USB), 4 keys | `badgemagic-<version>-micro-usb-gen1-4key.bin` |
+| First-gen (Micro USB), 2 keys | `badgemagic-<version>-micro-usb-gen1-2key.bin` |
+| Second-gen (USB-C), 4 keys | `badgemagic-<version>-usb-c-gen2-4key.bin` |
+| Second-gen (USB-C), 2 keys | `badgemagic-<version>-usb-c-gen2-2key.bin` |
+| Second-gen (USB-C), 2 keys, KEY2 at the top | `badgemagic-<version>-usb-c-gen2-2key-key2-top.bin` |
+| Third-gen (USB-C), 4 keys | `badgemagic-<version>-usb-c-gen3-4key.bin` |
+| Third-gen (USB-C), 2 keys | `badgemagic-<version>-usb-c-gen3-2key.bin` |
 
-Where `<rev>` matches your board revision, per [CH582.md](./CH582.md).
+See [CH582.md](./CH582.md) to identify your board revision. `SHA256SUMS` in
+the release lists the checksum of every file.
+
+These are the single images, which are flashed directly. Each variant is also
+published as `...-slotA.bin` and `...-slotB.bin` for the dual-boot layout;
+those only work together with the bootloader, see
+[Image layout](#image-layout-single-image-or-dual-boot).
 
 Then, same as any firmware update:
 
 ```sh
 wchisp config reset
-wchisp flash badgemagic-<variant>.bin
+wchisp flash badgemagic-<version>-<variant>.bin
 ```
 
 Long-press KEY2 to enter ISP mode first if the badge isn't already there.
 Flashing the wrong `KEY_COUNT` variant won't damage the badge, but menu
 navigation will be incomplete or stuck, since some button handlers expect
 hardware that isn't present — reflash the correct variant to fix it.
+
+### Making a release
+
+A release is made by pushing a tag `release-X.Y` or `release-X.Y.Z` that
+points to a commit on `master`:
+
+```sh
+git checkout master && git pull
+git tag release-0.2
+git push origin release-0.2
+```
+
+The [Release workflow](.github/workflows/release.yaml) then builds the
+firmware for every hardware variant, in all three image layouts, with
+[tools/release/build-release.sh](tools/release/build-release.sh) and publishes
+a GitHub release named `vX.Y` with the binaries, their checksums and the list
+of changes since the previous release. The firmware reports its version as
+`vX.Y`. A tag that has another form, or that is not on `master`, is rejected
+and nothing is published.
+
+To build the same set of files locally:
+
+```sh
+export PREFIX=../MRS_Toolchain_Linux_x64_V1.92/RISC-V_Embedded_GCC/bin/riscv-none-embed-
+tools/release/build-release.sh out-dir
+```
 
 ### Debugging
 

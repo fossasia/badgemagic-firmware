@@ -20,10 +20,18 @@ OPT = -Os
 #######################################
 # Get current version
 #######################################
-VERSION = $(shell git describe --tags --dirty)
-VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || echo "unknown")
+# Releases are tagged release-X.Y (older ones vX.Y). The firmware shows the
+# version as vX.Y either way. --long keeps VERSION at least 9 characters long
+# on a tagged commit too, which the USB serial string relies on. So does the
+# fallback for a checkout without tags.
+# A tag name ends up in compiler and shell command lines, so everything but
+# letters, digits, '.', '_' and '-' is dropped from it.
+GIT_DESCRIBE = git describe --tags --match 'release-*' --match 'v*'
+VERSION_FILTER = sed 's/^release-/v/' | tr -cd 'A-Za-z0-9._-'
+VERSION = $(shell ($(GIT_DESCRIBE) --long --dirty 2>/dev/null || echo "v0.0-0-unknown") | $(VERSION_FILTER))
+VERSION_ABBR = $(shell ($(GIT_DESCRIBE) --abbrev=0 2>/dev/null || echo "unknown") | $(VERSION_FILTER))
 ifeq ($(VERSION_ABBR),unknown)
-	$(warning Unable to determine version from git tags)
+  $(warning Unable to determine version from git tags)
 endif
 
 #######################################
@@ -268,6 +276,13 @@ isp: $(BUILD_DIR)/$(TARGET).bin
 # Objects of the dual-boot layouts are removed in every layout, so that a
 # build with another SLOT cannot pick up a stale one.
 OTA_ONLY_OBJECTS = $(addprefix $(BUILD_DIR)/, $(OTA_ONLY_SOURCES:.c=.o))
+
+# Print the version, for release tooling
+print-version:
+	@echo $(VERSION)
+
+print-version-abbr:
+	@echo $(VERSION_ABBR)
 
 clean:
 	rm -f $(OBJECTS) $(OTA_ONLY_OBJECTS)
