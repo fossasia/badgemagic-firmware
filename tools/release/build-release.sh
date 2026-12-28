@@ -5,7 +5,8 @@
 #
 # With RELEASE_VERSION=vX.Y in the environment, that version goes into the
 # file names and into the firmware. Without it, the version comes from the
-# nearest git tag, as in a normal build.
+# nearest git tag, as in a normal build, and the file names say so when the
+# checkout is not exactly that tag: badgemagic-v0.2-3-g1a2b3c4-dirty-....
 #
 # Builds every hardware variant listed in the README in all three image
 # layouts, names each file after the version, the variant and the layout, and
@@ -48,8 +49,11 @@ if [ -n "${RELEASE_VERSION:-}" ]; then
 	VERSION=$RELEASE_VERSION
 	set -- "VERSION=$VERSION-0-g$(git rev-parse --short=7 HEAD)" "VERSION_ABBR=$VERSION"
 else
-	# Same version the Makefile puts into the firmware, e.g. v0.2
-	VERSION=$(make -s print-version-abbr)
+	# Same version the Makefile puts into the firmware. Exactly on a tag
+	# and without local changes that is v0.2-0-g<sha>, named v0.2 here.
+	# Anything else keeps its full name, e.g. v0.2-3-g<sha>-dirty, so
+	# that it is not taken for the release.
+	VERSION=$(make -s print-version | sed 's/-0-g[0-9a-f]*$//')
 	set --
 fi
 case $VERSION in
