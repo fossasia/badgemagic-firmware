@@ -16,6 +16,7 @@
 #include "CH58xBLE_LIB.h"
 #include "OTAprofile.h"
 #include "../ota.h"
+#include "../../legacyctrl.h"
 
 /*********************************************************************
  * MACROS
@@ -311,6 +312,15 @@ static bStatus_t OTAProfile_WriteAttrCB(uint16_t connHandle, gattAttribute_t *pA
         {
             case OTAPROFILE_CHAR_UUID:
             {
+                // With BLE security on, only the read-only info query is
+                // served before the PIN. Erase, program, verify and end are
+                // refused, like an upload on the legacy profile.
+                if(!legacy_is_authorized() && !(len >= 1 && pValue[0] == CMD_IAP_INFO))
+                {
+                    status = ATT_ERR_UNLIKELY;
+                    break;
+                }
+
                 //Write the value
                 if(status == SUCCESS)
                 {

@@ -8,12 +8,26 @@
 #include "usb/usb.h"
 
 static uint16_t auth_code = 0;
+static uint8_t  auth_code_valid = 0; // no code matches before one is generated
 static uint8_t  authorized = 0;
 
 void legacy_set_auth_code(uint16_t code)
 {
 	auth_code  = code;
+	auth_code_valid = 1;
 	authorized = 0;
+}
+
+void legacy_clear_auth_code()
+{
+	auth_code_valid = 0;
+}
+
+/* Non-zero when BLE writes that change the badge may be accepted: security is
+ * off, or this connection sent the right code or was let in with the button. */
+int legacy_is_authorized()
+{
+	return !badge_cfg.ble_security || authorized;
 }
 
 void legacy_reset_auth()
@@ -60,7 +74,7 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 			                 + (val[2] - '0') * 10
 			                 + (val[3] - '0');
 
-			if (attempt == auth_code) {
+			if (auth_code_valid && attempt == auth_code) {
 				authorized = 1;
 				char buf[32];
 				int blen = snprintf(buf, sizeof(buf), "BLE: auth OK\n");

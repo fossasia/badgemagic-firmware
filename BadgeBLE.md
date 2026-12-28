@@ -75,6 +75,8 @@ By default, BLE security is disabled (`SECURITY` -> `DISABLE` in the badge menu)
 
 When BLE security is enabled (`SECURITY` -> `ENABLE`), a 4-digit PIN is displayed on the badge upon entering `BT-PAIRING` mode. Clients must write this 4-digit PIN (as ASCII characters padded with zeros to 16 bytes) to `0xFEE1` before sending data frames; unauthenticated `wang` packets are rejected with `ATT_ERR_UNLIKELY` (`0x0E`). Authorization remains active for the duration of the BLE connection and resets upon disconnect. See [BLE Security](src/BLEsecurity.md) for full details.
 
+The same authorization covers the rest of the badge: until the PIN has been written to `0xFEE1`, every command on the next-gen characteristic `0xF057` and every wireless firmware update command that erases, programs, verifies or activates an image is rejected with `ATT_ERR_UNLIKELY` (`0x0E`) and not executed.
+
 ### Next-Gen profile
 
  16-bit Service/characteristic:
@@ -110,6 +112,11 @@ Supported functions/commands:
 
 The client app should enable notifications for the characteristic to receive the
 returned error code (e.g., by using setCharacteristicNotification() on Android).
+
+When BLE security is enabled, the PIN has to be written to `0xFEE1` of the
+legacy profile first, see [Authentication](#authentication-optional). Until
+then every write to `0xF057` fails with `ATT_ERR_UNLIKELY` (`0x0E`), the command
+is not executed and no error code is notified.
 
 ##### power_setting
 

@@ -4,6 +4,7 @@
 
 #include "../../power.h"
 #include "../../ngctrl.h"
+#include "../../legacyctrl.h"
 #include "../../debug.h"
 
 static const uint16_t ServiceUUID = 0xF055;
@@ -51,6 +52,10 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	}
 
 	if (uuid == RxCharUUID) {
+		// Same answer as the legacy profile gives before the PIN
+		if (!legacy_is_authorized()) {
+			return ATT_ERR_UNLIKELY;
+		}
 		return ng_parse(pValue, len);
 	}
 
