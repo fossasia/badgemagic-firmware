@@ -5,8 +5,10 @@ Hardware details and information to build an open firmware for Bluetooth LED bad
 ## Supported Hardware
 
 > **Warning: Flashing this firmware on an unsupported badge can brick it permanently.**
-> The OEM firmware is read-protected. Copies of the original firmware builds found so far on the
-> supported CH582M badge are linked under [Restoring the original firmware](#restoring-the-original-firmware).
+> The OEM firmware is read-protected. Copies of the original firmware are linked under
+> [Restoring the original firmware](#restoring-the-original-firmware), but only for 2-key USB-C
+> CH582M badges. Other supported badges (4-key, Micro-USB) may have no matching recovery image:
+> [read out your own firmware](tools/oem-dump/README.md) before overwriting it.
 > See [#59](https://github.com/fossasia/badgemagic-firmware/issues/59) for a real example of this happening.
 
 This firmware targets **one specific badge variant**:
@@ -337,6 +339,11 @@ To find out which build a badge runs without opening it, read its data flash in
 ISP mode with `wchisp eeprom dump`: build B starts with `57 41 4e 00` (`WAN`),
 build A with `ff ff ff ff`.
 
+This only works while the badge still has its original data flash. This
+firmware writes its own header at the same place, so do the check and note the
+result **before** installing it. Afterwards the first bytes say nothing about
+which original build the badge had.
+
 ### Boards
 
 Build B sets up the display and the buttons according to the board ID. The
@@ -370,25 +377,31 @@ settings to the data flash. To go back to the manufacturer's firmware both
 areas have to be put back, with the code flash and data flash image of the same
 build.
 
-> **Note:** These images are not built, hosted or checked by this project. They
-> are copies of the manufacturer's firmware for 2-key USB-C CH582M badges
-> (11×44 LEDs, bootloader `02.40`) and shared by a community member on an
-> anonymous file host. The links can disappear or change, and several files
-> have the same name: always compare the SHA-256 before flashing, and do not
-> flash them on any other badge.
+> **Note:** These images are not built or hosted by this project. They are
+> copies of the manufacturer's firmware for 2-key USB-C CH582M badges (11×44
+> LEDs, bootloader `02.40`), shared by a community member on a file host. The
+> SHA-256 values below are from our own copies: we downloaded every linked file
+> and verified that it matches. The links can disappear or change, and several
+> files have the same name, so compare the SHA-256 of your download before
+> flashing, and do not flash these images on any other badge.
 
 If you still have the original firmware on your badge, read it out and keep it
 before flashing anything: see [tools/oem-dump](tools/oem-dump/README.md). That
 gives you images of your own badge instead of someone else's.
 
-Build B, for board `0x01`:
+Pick the set that matches the build and board your badge came with. Each set is
+one code flash image and one data flash image that belong together.
+
+**Set 1: build B, for board `0x01`.** Verified: flashed and run during our
+testing.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
 | [`oem_firmware_badge1.bin`](https://anondrop.net/zdxgyk5bny5f6j7axpba) | Code flash  | 217088 bytes | `d214f2b0481c850c482d0dfe9aa88aa3a493be03685d40f7e8217dfeb318d08e` |
 | [`oem_eeprom.bin`](https://anondrop.net/yzz3josxhiiyqfk5ldna)          | Data flash  | 32768 bytes  | `3991a1e10960a802a030fbc453c23a5d16c67601de5fd1da0d00e50fbd55ace1` |
 
-Build A, for the board it came from (red LEDs):
+**Set 2: build A, for the board it came from (red LEDs).** Verified: flashed
+and run during our testing.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
@@ -396,27 +409,31 @@ Build A, for the board it came from (red LEDs):
 | [`eeprom.bin`](https://anondrop.net/w7qpxy65yj6nlzqzv3ga)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
 | [`full-flash_3c81a7f517c8fa3e.bin`](https://anondrop.net/lxdmjrynyzre55y7fmpa) | Whole flash, for reference only | 524288 bytes | `a6248cd60b217b602152459067c9eb35689a5cc540942b30fea230f3df0c0a17` |
 
-Build A with its button handling changed for board `0x01` (43 bytes differ from
-build A). The button routine was compared with the original in an emulator; the
-image has not been confirmed on a badge, and USB / charging detection is
-unchanged, so it may not work on this board:
+**Set 3: build A with its button handling changed for board `0x01`** (43 bytes
+differ from set 2). The button routine was compared with the original in an
+emulator; the image has not been confirmed on a badge, and USB / charging
+detection is unchanged, so it may not work on this board.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
 | [`firmware.bin`](https://anondrop.net/woeju6ezmkdvke264usq) | Code flash | 200704 bytes | `eb0ac7d0c42c148a1ff807c09cc2839a3b3f13ef77e3e98b6059b3cf373d5bbb` |
 | [`eeprom.bin`](https://anondrop.net/kqx7huubskbhardex34q)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
 
-Check the downloads, for example:
+Sets 2 and 3 use the same file names, so keep each set in its own directory.
+In the commands below, replace `FIRMWARE` and `EEPROM` with the two file names
+of the set you picked.
+
+Check the downloads against the table of your set:
 
 ```sh
-sha256sum oem_firmware_badge1.bin oem_eeprom.bin
+sha256sum FIRMWARE EEPROM
 ```
 
 Put the badge in ISP mode (see [Installation](#installation)) and write the
 code flash:
 
 ```sh
-wchisp flash oem_firmware_badge1.bin
+wchisp flash FIRMWARE
 ```
 
 `wchisp` erases, writes, verifies and then resets the badge, so enter ISP mode
@@ -424,11 +441,23 @@ again and write the data flash:
 
 ```sh
 wchisp eeprom erase
-wchisp eeprom write oem_eeprom.bin
+wchisp eeprom write EEPROM
 ```
 
 Do not skip the data flash. During our testing, a badge put back to build B
 without it showed the first stored messages fine and later ones as garbage.
+
+What this does not put back:
+
+- **The chip configuration.** [Installation](#installation) runs
+  `wchisp config reset`, which replaces the configuration the badge was sold
+  with (read protection on, debug off, see [CH582.md](CH582.md)) by `wchisp`'s
+  defaults. The steps above leave the configuration as it is, so a restored
+  badge runs the original firmware but does not get those settings back.
+- **Code flash above the image.** `wchisp flash` only erases as much as the
+  image needs. Anything this firmware placed higher up, such as the wireless
+  update bootloader at `0x6D000`, stays there; the original firmware does not
+  use it.
 
 To return to this firmware afterwards, flash it again as described in
 [Installation](#installation).
