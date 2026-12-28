@@ -159,8 +159,15 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 		int init_len = len > LEGACY_HEADER_SIZE ? len : sizeof(data_legacy_t);
 		init_len += MAX_PACKET_SIZE;
 		data = malloc(init_len);
+		if (data == NULL)
+			return -3;
 	}
 
+	if (data == NULL)
+		return -3; // this transfer was dropped, wait for the next header
+
+	if (data_len && rx_len + len > data_len + MAX_PACKET_SIZE)
+		len = data_len + MAX_PACKET_SIZE - rx_len;
 	memcpy(data + rx_len, buf, len);
 	rx_len += len;
 
@@ -168,12 +175,25 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 		data_legacy_t *d = (data_legacy_t *)data;
 		uint16_t n = bigendian16_sum(d->sizes, 8);
 		data_len = LEGACY_HEADER_SIZE + LED_ROWS * n;
-		data = realloc(data, data_len);
+		uint8_t *grown = realloc(data, data_len + MAX_PACKET_SIZE);
+		if (grown == NULL) {
+			// Does not fit in RAM: drop it and keep what is stored
+			free(data);
+			data = NULL;
+			rx_len = 0;
+			data_len = 0;
+			return -3;
+		}
+		data = grown;
 	}
 
 	if ((rx_len > LEGACY_HEADER_SIZE) && rx_len >= data_len) {
 		data_flatSave(data, data_len);
 		free(data);
+		// Ready for the next transfer
+		data = NULL;
+		rx_len = 0;
+		data_len = 0;
 		handle_after_rx();
 	}
 	return 0;

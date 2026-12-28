@@ -11,8 +11,8 @@ void poweroff()
 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 
 	// Configure wake-up
-	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PD);
-	GPIOA_ITModeCfg(KEY1_PIN, GPIO_ITMode_RiseEdge);
+	GPIOA_ModeCfg(KEY1_PIN, KEY1_PULL_MODE);
+	GPIOA_ITModeCfg(KEY1_PIN, KEY1_WAKE_EDGE);
 	GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
 	GPIOA_ITModeCfg(CHARGE_STT_PIN, GPIO_ITMode_FallEdge);
 	PFIC_EnableIRQ(GPIO_A_IRQn);

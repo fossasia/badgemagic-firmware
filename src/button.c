@@ -19,7 +19,7 @@ static uint16_t btn_task(tmosTaskID, uint16_t);
 
 void btn_init()
 {
-	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PD);
+	GPIOA_ModeCfg(KEY1_PIN, KEY1_PULL_MODE);
 	GPIOB_ModeCfg(KEY2_PIN, GPIO_ModeIN_PU);
 
 	TMR3_TimerInit(FREQ_SYS/BUTTON_SCAN_FREQ);

@@ -196,28 +196,49 @@ Set the toolchain location first, as described in [Build](#build):
 export PREFIX=../MRS_Toolchain_Linux_x64_V1.92/RISC-V_Embedded_GCC/bin/riscv-none-embed-
 ```
 
-**4-key badge, second-gen hardware (default):**
-```sh
-make
-```
+Pick the line that matches your badge:
 
-**4-key badge, Micro USB (first-gen) hardware:**
-```sh
-BUILD_DIR=custom-dir HARDWARE_REV1=1 make
-```
+| Badge | Build command |
+|-------|---------------|
+| First-gen (Micro USB), 4 keys | `HARDWARE_REV1=1 make` |
+| First-gen (Micro USB), 2 keys | `HARDWARE_REV1=1 KEY_COUNT=2 make` |
+| Second-gen (USB-C), 4 keys (default) | `make` |
+| Second-gen (USB-C), 2 keys | `KEY_COUNT=2 make` |
+| Second-gen (USB-C), 2 keys, alternate wiring | `KEY_COUNT=2 LED_T_PB6=1 KEY1_ACTIVE_LOW=1 SWAP_KEYS=1 make` |
+| Third-gen (USB-C), 4 keys | `HARDWARE_REV3=1 make` |
+| Third-gen (USB-C), 2 keys | `HARDWARE_REV3=1 KEY_COUNT=2 make` |
 
-**2-key badge, second-gen hardware:**
-```sh
-BUILD_DIR=custom-dir KEY_COUNT=2 make
-```
+Add `BUILD_DIR=custom-dir` in front of any of them to keep the variants in
+separate directories.
 
-**2-key badge, Micro USB (first-gen) hardware:**
-```sh
-BUILD_DIR=custom-dir HARDWARE_REV1=1 KEY_COUNT=2 make
-```
+All build flags:
+
+| Flag | Values | Meaning |
+|------|--------|---------|
+| `HARDWARE_REV1` | `1` | first-gen (Micro USB) board |
+| `HARDWARE_REV3` | `1` | third-gen (USB-C) board; with neither flag the build is for second-gen |
+| `KEY_COUNT` | `4` (default), `2` | number of buttons |
+| `LED_T_PB6` | `1` | second-gen board with LED pin T on PB6 instead of PB23 |
+| `KEY1_ACTIVE_LOW` | `1` | KEY1 connects PA1 to GND when pressed, instead of to VCC |
+| `SWAP_KEYS` | `1` | exchange the roles of KEY1 and KEY2 |
+| `DEBUG` | `1` | log over UART, see [Debugging](#debugging) |
+| `BUILD_DIR` | directory | where the output goes, `build/` by default |
+
+#### 2-key USB-C badge with alternate wiring
+
+Some 2-key USB-C badges follow the second-gen layout but are wired
+differently in up to three places. If the plain `KEY_COUNT=2` build shows one
+of these symptoms on your badge, add the matching flag. The flags are
+independent, so use only the ones you need:
+
+| Symptom with `KEY_COUNT=2 make` | Flag |
+|---------------------------------|------|
+| display columns 39 and 40 stay dark | `LED_T_PB6=1` |
+| one of the two buttons does nothing | `KEY1_ACTIVE_LOW=1` |
+| up and down are the wrong way round | `SWAP_KEYS=1` |
 
 > [!NOTE]
-> Switching `KEY_COUNT`, like switching `HARDWARE_REV*`, requires a clean
+> Switching any of these flags requires a clean
 > build so the new build doesn't contain the previous build's blob:
 > ```sh
 > make clean all

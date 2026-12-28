@@ -45,6 +45,8 @@ uint16_t data_flash2newmem(uint8_t **chunk, uint32_t n)
 		+ bigendian16_sum(header.sizes, n) * LED_ROWS;
 
 	*chunk = malloc(size);
+	if (*chunk == NULL)
+		return 0;
 	EEPROM_READ(offs, *chunk, size);
 	return size;
 }
@@ -83,20 +85,39 @@ bm_t *chunk2newbm(uint8_t *chunk, uint16_t size)
 
 bm_t *flash2newbm(uint32_t n)
 {
-	uint8_t *buf;
-	uint16_t size = data_flash2newmem(&buf, n);
-	if (size == 0)
-		return NULL;
-
-	bm_t *bm = chunk2newbm(buf, size);
 	data_legacy_t header;
 	data_get_header(&header);
+
+	if (memcmp(header.header, "wang", 5))
+		return NULL;
+
+	// Each chunk is LED_ROWS bytes and holds 8 columns
+	uint32_t chunks = bswap16(header.sizes[n]);
+	if (chunks == 0 || chunks * 8 > UINT16_MAX)
+		return NULL;
+
+	uint32_t offs = LEGACY_HEADER_SIZE
+		+ bigendian16_sum(header.sizes, n) * LED_ROWS;
+
+	// NULL when the bitmap does not fit in RAM: skip it instead of crashing
+	bm_t *bm = bm_new(chunks * 8);
+	if (bm == NULL)
+		return NULL;
+
+	// Convert straight from flash, a few chunks at a time, so that no second
+	// copy of the whole bitmap is needed in RAM.
+	__attribute__((aligned(4))) uint8_t buf[8 * LED_ROWS];
+	for (uint32_t i = 0; i < chunks; i += 8) {
+		uint32_t cnt = (chunks - i < 8) ? chunks - i : 8;
+		EEPROM_READ(offs + i * LED_ROWS, buf, cnt * LED_ROWS);
+		for (uint32_t k = 0; k < cnt; k++)
+			__chunk2buffer(bm->buf, &buf[k * LED_ROWS], 8 * (i + k));
+	}
 
 	bm->is_flash = (header.flash & (1 << n)) != 0;
 	bm->is_marquee = (header.marquee & (1 << n)) != 0;
 	bm->modes = header.modes[n];
 
-	free(buf);
 	return bm;
 }
 
