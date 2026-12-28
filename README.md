@@ -313,6 +313,7 @@ and nothing is published.
 To build the same set of files locally:
 
 ```sh
+export PREFIX=../MRS_Toolchain_Linux_x64_V1.92/RISC-V_Embedded_GCC/bin/riscv-none-embed-
 tools/release/build-release.sh out-dir
 ```
 

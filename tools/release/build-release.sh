@@ -3,6 +3,10 @@
 #
 #   PREFIX=<toolchain prefix> tools/release/build-release.sh [output-dir]
 #
+# With RELEASE_VERSION=vX.Y in the environment, that version goes into the
+# file names and into the firmware. Without it, the version comes from the
+# nearest git tag, as in a normal build.
+#
 # Builds every hardware variant listed in the README in all three image
 # layouts, names each file after the version, the variant and the layout, and
 # writes SHA256SUMS next to them:
@@ -38,8 +42,16 @@ for flag in LED_T_PB6 KEY1_ACTIVE_LOW SWAP_KEYS; do
 	}
 done
 
-# Same version the Makefile puts into the firmware, e.g. v0.2
-VERSION=$(make -s print-version-abbr)
+if [ -n "${RELEASE_VERSION:-}" ]; then
+	# Given by the caller: build exactly this version, whatever other tags
+	# the commit has. Same form as "git describe --long" gives on the tag.
+	VERSION=$RELEASE_VERSION
+	set -- "VERSION=$VERSION-0-g$(git rev-parse --short=7 HEAD)" "VERSION_ABBR=$VERSION"
+else
+	# Same version the Makefile puts into the firmware, e.g. v0.2
+	VERSION=$(make -s print-version-abbr)
+	set --
+fi
 case $VERSION in
 v[0-9]*) ;;
 *)
@@ -47,6 +59,14 @@ v[0-9]*) ;;
 	exit 1
 	;;
 esac
+case $VERSION in
+*[!A-Za-z0-9._-]*)
+	echo "error: unexpected version '$VERSION'" >&2
+	exit 1
+	;;
+esac
+# Passed to every make call; empty unless RELEASE_VERSION is set
+VERSION_ARGS=$*
 
 JOBS=$(nproc 2>/dev/null || echo 2)
 WORK=$(mktemp -d)
@@ -69,7 +89,8 @@ build_one() {
 		file=badgemagic-$VERSION-$name.bin
 	fi
 	echo "== $file"
-	env BUILD_DIR="$dir" SLOT="$slot" "$@" make -j"$JOBS" >"$dir.log" 2>&1 || {
+	# shellcheck disable=SC2086 # VERSION_ARGS is two words without spaces, or empty
+	env BUILD_DIR="$dir" SLOT="$slot" "$@" make -j"$JOBS" $VERSION_ARGS >"$dir.log" 2>&1 || {
 		tail -n 30 "$dir.log" >&2
 		echo "error: build of $file failed" >&2
 		exit 1

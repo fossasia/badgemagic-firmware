@@ -68,8 +68,12 @@ jobs:
           tar -xf ${{ env.MRS_TOOLCHAIN }}.tar.xz
 
       - name: Build release binaries
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           export PREFIX=$PWD/${{ env.MRS_TOOLCHAIN }}/RISC-V_Embedded_GCC/bin/riscv-none-embed-
+          # The version of the checked tag, not whatever tag git describe would pick
+          export RELEASE_VERSION="v${TAG#release-}"
           tools/release/build-release.sh release
 
       - uses: actions/upload-artifact@v4
