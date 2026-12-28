@@ -34,22 +34,22 @@ static const uint8_t    mfr_name_val[] = "FOSSASIA";
 
 static const ble_char_t dev_info[7] = {
 	{
-		{systemId_val, sizeof(systemId_val)}, 
+		{systemId_val, sizeof(systemId_val)},
 		GATT_PROP_READ, { (uint8_t*)&systemId_UUID, 2}
 	}, {
-		{modelNumber_val, sizeof(modelNumber_val) - 1}, 
+		{modelNumber_val, sizeof(modelNumber_val) - 1},
 		GATT_PROP_READ, { (uint8_t*)&modelNumber_UUID, 2}
 	}, {
-		{serialNumber_val, sizeof(serialNumber_val) - 1}, 
+		{serialNumber_val, sizeof(serialNumber_val) - 1},
 		GATT_PROP_READ, { (uint8_t*)&serialNumber_UUID, 2}
 	}, {
-		{firmwareRev_val, sizeof(firmwareRev_val) - 1}, 
+		{firmwareRev_val, sizeof(firmwareRev_val) - 1},
 		GATT_PROP_READ, { (uint8_t*)&firmwareRev_UUID, 2}
 	}, {
-		{hardwareRev_val, sizeof(hardwareRev_val) - 1}, 
+		{hardwareRev_val, sizeof(hardwareRev_val) - 1},
 		GATT_PROP_READ, { (uint8_t*)&hardwareRev_UUID, 2}
 	}, {
-		{softwareRev_val, sizeof(softwareRev_val) - 1}, 
+		{softwareRev_val, sizeof(softwareRev_val) - 1},
 		GATT_PROP_READ, { (uint8_t*)&softwareRev_UUID, 2}
 	}, {
 		{mfr_name_val, sizeof(mfr_name_val) - 1},
@@ -89,10 +89,10 @@ gattServiceCBs_t devInfoCBs = {
 };
 
 int devInfo_registerService()
-{	
+{
 	static gattAttribute_t attr_table[] = {
 		ATTR_DECLAR(primaryServiceUUID, 2, GATT_PERMIT_READ, &service),
-		
+
 		CHAR_DECLAR(&dev_info[0].props),
 		CHAR_VAL_DECLAR(dev_info[0].uuid.bytes, dev_info[0].uuid.size, \
 					GATT_PERMIT_READ, dev_info[0].val.bytes),

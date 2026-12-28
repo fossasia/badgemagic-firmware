@@ -175,6 +175,26 @@ To flash the firmware, enter the bootloader, then run:
 ```sh
 BUILD_DIR=custom-dir-if-needed make isp
 ```
+
+### Image layout: single image or dual boot
+
+By default `make` produces one self-contained image, `badgemagic-ch582.bin`,
+that starts at the beginning of the flash and can be written directly with
+`wchisp` or `make isp`. It has no wireless firmware update.
+
+Wireless firmware update needs the dual-boot layout, selected with `SLOT`:
+
+| Build | Output | Linked at | Flash it |
+|-------|--------|-----------|----------|
+| `make` | `badgemagic-ch582.bin` | `0x0` | directly, with `wchisp` or `make isp` |
+| `SLOT=A make` | `badgemagic-ch582-slotA.bin` | `0x1000` | merged with the bootloader, see [bootloader/README.md](bootloader/README.md) |
+| `SLOT=B make` | `badgemagic-ch582-slotB.bin` | `0x37000` | over the air, from a badge running slot A |
+
+> [!WARNING]
+> A slot image flashed on its own does not boot. It only works together with
+> the bootloader, which this repository does not build yet.
+
+Switching `SLOT` requires a clean build, like the other build flags.
 ## Building and flashing per hardware variant
 
 This firmware supports two independent build choices — you need to know both
