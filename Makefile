@@ -20,8 +20,12 @@ OPT = -Os
 #######################################
 # Get current version
 #######################################
-VERSION = $(shell git describe --tags --dirty)
-VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || echo "unknown")
+# Releases are tagged release-X.Y (older ones vX.Y). The firmware shows the
+# version as vX.Y either way. --long keeps VERSION at least 9 characters long
+# on a tagged commit too, which the USB serial string relies on.
+GIT_DESCRIBE = git describe --tags --match 'release-*' --match 'v*'
+VERSION = $(shell $(GIT_DESCRIBE) --long --dirty | sed 's/^release-/v/')
+VERSION_ABBR = $(shell ($(GIT_DESCRIBE) --abbrev=0 2>/dev/null || echo "unknown") | sed 's/^release-/v/')
 ifeq ($(VERSION_ABBR),unknown)
 	$(warning Unable to determine version from git tags)
 endif
@@ -256,6 +260,13 @@ isp: $(BUILD_DIR)/$(TARGET).bin
 # Objects of the dual-boot layouts are removed in every layout, so that a
 # build with another SLOT cannot pick up a stale one.
 OTA_ONLY_OBJECTS = $(addprefix $(BUILD_DIR)/, $(OTA_ONLY_SOURCES:.c=.o))
+
+# Print the version, for release tooling
+print-version:
+	@echo $(VERSION)
+
+print-version-abbr:
+	@echo $(VERSION_ABBR)
 
 clean:
 	rm -f $(OBJECTS) $(OTA_ONLY_OBJECTS)
