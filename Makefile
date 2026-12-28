@@ -190,10 +190,13 @@ else
   $(error SLOT must be A, B or not set)
 endif
 
+# Only part of the dual-boot layouts
+OTA_ONLY_SOURCES = src/ble/profile/OTAprofile.c
+
 ifneq ($(SLOT),)
 TARGET = badgemagic-ch582-slot$(SLOT)
 CFLAGS += -DOTA_ENABLED -DTHIS_SLOT_$(SLOT)
-OTA_SOURCES = src/ble/profile/OTAprofile.c
+OTA_SOURCES = $(OTA_ONLY_SOURCES)
 endif
 
 # libraries
@@ -250,10 +253,14 @@ isp: $(BUILD_DIR)/$(TARGET).bin
 #######################################
 # clean up
 #######################################
+# Objects of the dual-boot layouts are removed in every layout, so that a
+# build with another SLOT cannot pick up a stale one.
+OTA_ONLY_OBJECTS = $(addprefix $(BUILD_DIR)/, $(OTA_ONLY_SOURCES:.c=.o))
+
 clean:
-	rm -f $(OBJECTS)
-	rm -f $(OBJECTS:%.o=%.d)
-	rm -f $(OBJECTS:%.o=%.lst)
+	rm -f $(OBJECTS) $(OTA_ONLY_OBJECTS)
+	rm -f $(OBJECTS:%.o=%.d) $(OTA_ONLY_OBJECTS:%.o=%.d)
+	rm -f $(OBJECTS:%.o=%.lst) $(OTA_ONLY_OBJECTS:%.o=%.lst)
 	rm -f $(BUILD_DIR)/$(TARGET).*
 	find $(BUILD_DIR) -type d -empty -delete 
 
