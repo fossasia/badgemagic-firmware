@@ -260,6 +260,9 @@ independent, so use only the ones you need:
 | one of the two buttons does nothing | `KEY1_ACTIVE_LOW=1` |
 | up and down are the wrong way round | `SWAP_KEYS=1` |
 
+`SWAP_KEYS=1` exchanges the menu roles of the two buttons only. Waking the
+badge from power-off stays on the button connected to PA1.
+
 > [!NOTE]
 > Switching any of these flags requires a clean
 > build so the new build doesn't contain the previous build's blob:

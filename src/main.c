@@ -199,12 +199,25 @@ void load_bmlist()
 		return; // no bitmap stored in flash
 
 	bm_t *curr_bm = bmlist_current();
+	int loaded = 0;
 
 	for (int i=0; i<8; i++) {
 		bm_t *bm = flash2newbm(i);
 		if (bm == NULL)
 			continue;
 		bmlist_append(bm);
+		loaded++;
+	}
+
+	if (!loaded) {
+		// Nothing stored, or nothing that fits in RAM. Keep the current
+		// bitmap, blanked, so that the list never becomes empty.
+		memset(curr_bm->buf, 0, curr_bm->width * sizeof(*curr_bm->buf));
+		curr_bm->modes = 0;
+		curr_bm->is_flash = 0;
+		curr_bm->is_marquee = 0;
+		curr_bm->anim_step = 0;
+		return;
 	}
 	bmlist_gonext();
 

@@ -20,10 +20,17 @@ void legacy_reset_auth()
 	authorized = 0;
 }
 
+/* Header plus bitmap data in bytes. Kept in 32 bits: the sizes come from the
+ * sender and their sum does not have to fit in 16 bits. */
+static uint32_t legacy_total_len(data_legacy_t *d)
+{
+	return LEGACY_HEADER_SIZE + LED_ROWS * bigendian16_sum(d->sizes, 8);
+}
+
 int legacy_ble_rx(uint8_t *val, uint16_t len)
 {
 	_TRACE();
-	static uint16_t c, data_len, n;
+	static uint16_t c, data_len;
 	static uint8_t *data;
 
 	if (len != LEGACY_TRANSFER_WIDTH) {
@@ -113,18 +120,26 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 
 	if (c == 1) {
 		data_legacy_t *d = (data_legacy_t *)data;
-		n = bigendian16_sum(d->sizes, 8);
-		data_len = LEGACY_HEADER_SIZE + LED_ROWS * n;
+		uint32_t total = legacy_total_len(d);
 		char buf[48];
-		int blen = snprintf(buf, sizeof(buf), "BLE: data_len=%d\n", data_len);
+		int blen = snprintf(buf, sizeof(buf), "BLE: data_len=%lu\n", (unsigned long)total);
 		cdc_tx_poll((uint8_t *)buf, blen, 10);
-		data = realloc(data, data_len);
-		if (!data) {
+		// Room for one more packet: the last one may reach past data_len
+		uint8_t *grown = NULL;
+		if (total <= UINT16_MAX - LEGACY_TRANSFER_WIDTH)
+			grown = realloc(data, total + LEGACY_TRANSFER_WIDTH);
+		if (!grown) {
 			char buf2[32];
 			int blen2 = snprintf(buf2, sizeof(buf2), "BLE: realloc failed\n");
 			cdc_tx_poll((uint8_t *)buf2, blen2, 10);
+			// Drop the transfer and wait for the next header
+			free(data);
+			data = NULL;
+			c = 0;
 			return -3;
 		}
+		data = grown;
+		data_len = total;
 	}
 
 	if (c > 2 && ((c+1) * LEGACY_TRANSFER_WIDTH) >= data_len) {
@@ -173,11 +188,12 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 
 	if (!data_len) {
 		data_legacy_t *d = (data_legacy_t *)data;
-		uint16_t n = bigendian16_sum(d->sizes, 8);
-		data_len = LEGACY_HEADER_SIZE + LED_ROWS * n;
-		uint8_t *grown = realloc(data, data_len + MAX_PACKET_SIZE);
+		uint32_t total = legacy_total_len(d);
+		uint8_t *grown = NULL;
+		if (total <= UINT16_MAX - MAX_PACKET_SIZE)
+			grown = realloc(data, total + MAX_PACKET_SIZE);
 		if (grown == NULL) {
-			// Does not fit in RAM: drop it and keep what is stored
+			// Too long or does not fit in RAM: drop it and keep what is stored
 			free(data);
 			data = NULL;
 			rx_len = 0;
@@ -185,6 +201,7 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 			return -3;
 		}
 		data = grown;
+		data_len = total;
 	}
 
 	if ((rx_len > LEGACY_HEADER_SIZE) && rx_len >= data_len) {
