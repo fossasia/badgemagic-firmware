@@ -75,6 +75,7 @@ bm_t *bmlist_drop(bm_t *bm)
 	if (bm == current)
 		current = (next == bm) ? NULL : next;
 
+	free(bm->buf);
 	free(bm);
 	return (next == bm) ? NULL : next;
 }

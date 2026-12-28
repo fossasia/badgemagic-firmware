@@ -150,6 +150,9 @@ static uint32_t sw_centiseconds = 0;
 
 static tmosTaskID common_taskid = INVALID_TASK_ID ;
 
+// Set when power-off waits for the boot key to be released
+static uint8_t poweroff_pending;
+
 volatile uint16_t fb[LED_COLS] = {0};
 volatile int mode, is_play_sequentially = 1;
 static int clock_active = 0;
@@ -191,6 +194,9 @@ void play_splash(xbm_t *xbm, int col, int row, int spT)
 	}
 }
 
+// Shown when no stored bitmap can be loaded. Static, so it is always there.
+static uint16_t blank_cols[LED_COLS];
+
 void load_bmlist()
 {
 	data_legacy_t header;
@@ -199,16 +205,37 @@ void load_bmlist()
 		return; // no bitmap stored in flash
 
 	bm_t *curr_bm = bmlist_current();
+	int loaded = 0;
+
+	// Give the memory of the current bitmap back before loading. Otherwise a
+	// bitmap that fits on its own does not fit next to the one it replaces.
+	// Nothing reads the list while this function runs.
+	if (curr_bm->buf != blank_cols)
+		free(curr_bm->buf);
+	curr_bm->buf = NULL;
 
 	for (int i=0; i<8; i++) {
 		bm_t *bm = flash2newbm(i);
 		if (bm == NULL)
 			continue;
 		bmlist_append(bm);
+		loaded++;
+	}
+
+	if (!loaded) {
+		// Nothing stored, or nothing that fits in RAM. Keep the current
+		// entry with a blank bitmap, so that the list never becomes empty.
+		curr_bm->buf = blank_cols;
+		curr_bm->width = LED_COLS;
+		curr_bm->modes = 0;
+		curr_bm->is_flash = 0;
+		curr_bm->is_marquee = 0;
+		curr_bm->anim_step = 0;
+		return;
 	}
 	bmlist_gonext();
 
-	bmlist_drop(curr_bm);
+	bmlist_drop(curr_bm); // its buffer is already released
 }
 
 static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
@@ -270,9 +297,12 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 
 	if (events & SCAN_BOOTLD_BTN) {
 		static uint32_t hold;
-		hold = isPressed(KEY2) ? hold + 1 : 0;
+		hold = isBootKeyPressed() ? hold + 1 : 0;
 		if (hold > 10) {
 			reset_jump();
+		}
+		if (poweroff_pending && hold == 0) {
+			poweroff();
 		}
 
 		return events ^ SCAN_BOOTLD_BTN;
@@ -601,7 +631,12 @@ static void menu_select(){
 			break; */
 		case MENU_IDX_OFF:
 			mode = POWER_OFF;
-			poweroff();
+			// When OFF is selected with the boot key, wait for its release:
+			// a longer hold enters the bootloader instead.
+			if (isBootKeyPressed())
+				poweroff_pending = 1;
+			else
+				poweroff();
 			break;
 	}
 }

@@ -161,6 +161,18 @@ endif
 ifeq ($(HARDWARE_REV3), 1)
 CFLAGS += -DHARDWARE_REV3=$(HARDWARE_REV3)
 endif
+# Second-gen board layout, but LED pin T on PB6 (as on third-gen) instead of PB23
+ifeq ($(LED_T_PB6), 1)
+CFLAGS += -DLED_T_PB6=1
+endif
+# KEY1 connects PA1 to GND when pressed (instead of to VCC)
+ifeq ($(KEY1_ACTIVE_LOW), 1)
+CFLAGS += -DKEY1_ACTIVE_LOW=1
+endif
+# Exchange the roles of KEY1 and KEY2
+ifeq ($(SWAP_KEYS), 1)
+CFLAGS += -DSWAP_KEYS=1
+endif
 
 CFLAGS += -DHW_KEY_COUNT=$(KEY_COUNT)
 
