@@ -28,6 +28,11 @@ enum keys {
 
 // SWAP_KEYS=1 exchanges the roles of the two buttons: the PB22 button acts
 // as KEY1 and the PA1 button as KEY2.
+/* PB22 is also the boot pin of the chip: the long press that enters the
+ * bootloader only works while that pin is held low. It is therefore read
+ * directly and does not follow SWAP_KEYS. */
+#define isBootKeyPressed() (!GPIOB_ReadPortPin(KEY2_PIN))
+
 #ifdef SWAP_KEYS
 #define isPressed(key) 		((key) ? \
 				KEY1_IS_DOWN() : \

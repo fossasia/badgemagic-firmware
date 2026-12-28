@@ -260,8 +260,10 @@ independent, so use only the ones you need:
 | one of the two buttons does nothing | `KEY1_ACTIVE_LOW=1` |
 | up and down are the wrong way round | `SWAP_KEYS=1` |
 
-`SWAP_KEYS=1` exchanges the menu roles of the two buttons only. Waking the
-badge from power-off stays on the button connected to PA1.
+`SWAP_KEYS=1` exchanges the menu roles of KEY1 and KEY2. Two things stay with
+the pins and are not swapped: entering ISP mode, by long press or by holding
+the button while plugging in USB, is on the PB22 button, because PB22 is the
+boot pin of the chip; waking the badge from power-off is on the PA1 button.
 
 > [!NOTE]
 > Switching any of these flags requires a clean

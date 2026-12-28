@@ -283,7 +283,7 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 
 	if (events & SCAN_BOOTLD_BTN) {
 		static uint32_t hold;
-		hold = isPressed(KEY2) ? hold + 1 : 0;
+		hold = isBootKeyPressed() ? hold + 1 : 0;
 		if (hold > 10) {
 			reset_jump();
 		}

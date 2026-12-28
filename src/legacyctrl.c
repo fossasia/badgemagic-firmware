@@ -152,6 +152,9 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 		free(data);
 		data = NULL;
 		handle_after_rx();
+		// Ready for the next transfer, which has to start with a header
+		c = 0;
+		return 0;
 	}
 
 	c++;
@@ -186,7 +189,8 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 	memcpy(data + rx_len, buf, len);
 	rx_len += len;
 
-	if (!data_len) {
+	// The sizes are only there once the whole header has arrived
+	if (!data_len && rx_len >= LEGACY_HEADER_SIZE) {
 		data_legacy_t *d = (data_legacy_t *)data;
 		uint32_t total = legacy_total_len(d);
 		uint8_t *grown = NULL;
