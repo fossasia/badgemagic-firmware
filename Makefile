@@ -93,7 +93,7 @@ src/font3x5.c \
 src/power.c \
 src/util.c \
 src/game.c \
-src/ble/profile/OTAprofile.c \
+$(OTA_SOURCES) \
 src/flappy.c \
 src/pong.c \
 
@@ -175,19 +175,26 @@ CFLAGS += -MMD -MP
 # LDFLAGS
 #######################################
 # link script
-# Slot selection: A or B (default A)
-SLOT ?= A
-
-ifeq ($(SLOT), A)
-	LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotA.ld
+# Image layout, selected with SLOT:
+#   (not set)  one self-contained image at 0x0 that can be flashed directly.
+#              No wireless firmware update.
+#   A or B     dual-boot slot image with wireless firmware update. Only boots
+#              together with the bootloader, see bootloader/README.md.
+ifeq ($(SLOT),)
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link.ld
+else ifeq ($(SLOT), A)
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotA.ld
 else ifeq ($(SLOT), B)
-	LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotB.ld
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotB.ld
 else
-	$(error SLOT must be A or B)
+  $(error SLOT must be A, B or not set)
 endif
 
+ifneq ($(SLOT),)
 TARGET = badgemagic-ch582-slot$(SLOT)
-CFLAGS += -DTHIS_SLOT_$(SLOT)
+CFLAGS += -DOTA_ENABLED -DTHIS_SLOT_$(SLOT)
+OTA_SOURCES = src/ble/profile/OTAprofile.c
+endif
 
 # libraries
 LIBS = -lc -lm -lnosys \
