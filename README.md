@@ -5,8 +5,8 @@ Hardware details and information to build an open firmware for Bluetooth LED bad
 ## Supported Hardware
 
 > **Warning: Flashing this firmware on an unsupported badge can brick it permanently.**
-> The OEM firmware is read-protected. A copy of the original firmware for the supported
-> CH582M badge is linked under [Restoring the original firmware](#restoring-the-original-firmware).
+> The OEM firmware is read-protected. Copies of the original firmware builds found so far on the
+> supported CH582M badge are linked under [Restoring the original firmware](#restoring-the-original-firmware).
 > See [#59](https://github.com/fossasia/badgemagic-firmware/issues/59) for a real example of this happening.
 
 This firmware targets **one specific badge variant**:
@@ -316,34 +316,97 @@ The CH582M has 512 KiB of flash, split into four areas, and 32 KiB of RAM.
 The bootloader and the info area survive any `wchisp flash`, which is why a
 badge can always be brought back into ISP mode and flashed again.
 
-How the original (OEM) firmware uses these areas, as found on a 2-key USB-C
-badge:
+## Original (OEM) firmware builds
 
-- **Code flash:** the firmware image occupies `0x00000`–`0x34FBF`. The factory
-  default message bitmap sits at `0x30000`. Everything above `0x35000` is blank.
-- **Data flash:** a small header starting with `WAN` at offset `0x0000`, a few
-  settings pages up to `0x03FF` and one at `0x7E00`. The rest is blank, and
-  the firmware expects it to be blank: it writes saved messages there without
-  erasing first.
+During our testing we came across two different manufacturer builds on 11×44 badges.
+Neither contains a version string; they are told apart by the Bluetooth library
+string inside the image and by their behaviour.
+
+| | Build A (older) | Build B (newer) |
+|---|---|---|
+| Bluetooth library string | `CH58x_BLE_LIB_V2.00` | `CH58x_BLE_LIB_V2.13` |
+| Came on, during our testing | a badge with red LEDs | badges with green LEDs |
+| Image in code flash | `0x00000`–`0x30B7F` | `0x00000`–`0x34FBF` |
+| Message bitmaps | code flash at `0x30000` | code flash at `0x30000` |
+| Data flash | one page at `0x7E00` | header starting with `WAN` at `0x0000`, settings pages up to `0x03FF`, one page at `0x7E00` |
+| Boards | one | several; the board is detected at first start and stored in data flash at `0x300` as `<id> 00 00 aa` |
+| Longest message | full 16-bit length | 255 byte columns (2040 pixels) |
+| Animation mode, 48-pixel frames | 44 and 88 frames play completely | at most 42 frames; a longer one is cut to a sixth of its length |
+
+To find out which build a badge runs without opening it, read its data flash in
+ISP mode with `wchisp eeprom dump`: build B starts with `57 41 4e 00` (`WAN`),
+build A with `ff ff ff ff`.
+
+### Boards
+
+Build B sets up the display and the buttons according to the board ID. The
+display sizes below are the values the firmware uses for each ID; during our
+testing we only came across ID `0x01`.
+
+| Board ID | Display |
+|---|---|
+| `0x01` | 44 × 11 |
+| `0x02` | 55 × 11 |
+| `0x03` | 66 × 11 |
+| `0x10`, `0x11`, `0x12` | 48 × 12 |
+| `0x20` | 64 × 16 |
+| `0x21` | 96 × 16 |
+| `0x22` | 128 × 16 |
+
+The two 44 × 11 boards we came across during our testing are wired differently, so a build A image
+does not work unchanged on a build B board. This is taken from how each
+firmware reads the pins, not from measurements:
+
+| | Build A board (red LEDs) | Board `0x01` (green LEDs) |
+|---|---|---|
+| Button 1 | PB22, low when pressed | PA1, low when pressed |
+| Button 2 | PA1, high when pressed | PB22, low when pressed |
+| USB / charging detection | PA2 | PA0 and PA3 |
 
 ## Restoring the original firmware
 
 Flashing this firmware overwrites the code flash, and running it writes its own
 settings to the data flash. To go back to the manufacturer's firmware both
-areas have to be put back.
+areas have to be put back, with the code flash and data flash image of the same
+build.
 
 > **Note:** These images are not built, hosted or checked by this project. They
-> are copies of the manufacturer's firmware read from a 2-key USB-C CH582M
-> badge (11×44 LEDs, bootloader `02.40`) and shared by a community member on
-> an anonymous file host. The links can disappear or change: always compare the
-> SHA-256 before flashing, and do not flash them on any other badge.
+> are copies of the manufacturer's firmware for 2-key USB-C CH582M badges
+> (11×44 LEDs, bootloader `02.40`) and shared by a community member on an
+> anonymous file host. The links can disappear or change, and several files
+> have the same name: always compare the SHA-256 before flashing, and do not
+> flash them on any other badge.
+
+If you still have the original firmware on your badge, read it out and keep it
+before flashing anything: see [tools/oem-dump](tools/oem-dump/README.md). That
+gives you images of your own badge instead of someone else's.
+
+Build B, for board `0x01`:
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
 | [`oem_firmware_badge1.bin`](https://anondrop.net/zdxgyk5bny5f6j7axpba) | Code flash  | 217088 bytes | `d214f2b0481c850c482d0dfe9aa88aa3a493be03685d40f7e8217dfeb318d08e` |
 | [`oem_eeprom.bin`](https://anondrop.net/yzz3josxhiiyqfk5ldna)          | Data flash  | 32768 bytes  | `3991a1e10960a802a030fbc453c23a5d16c67601de5fd1da0d00e50fbd55ace1` |
 
-Check the downloads:
+Build A, for the board it came from (red LEDs):
+
+| File | Area | Size | SHA-256 |
+|------|------|------|---------|
+| [`firmware.bin`](https://anondrop.net/nrmgli7bh4uglm2nml6q) | Code flash | 200704 bytes | `783fe7f9633d294b37a07601a8e79025ac8751afc1627b219f8eeb94cb78c3b2` |
+| [`eeprom.bin`](https://anondrop.net/w7qpxy65yj6nlzqzv3ga)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
+| [`full-flash_3c81a7f517c8fa3e.bin`](https://anondrop.net/lxdmjrynyzre55y7fmpa) | Whole flash, for reference only | 524288 bytes | `a6248cd60b217b602152459067c9eb35689a5cc540942b30fea230f3df0c0a17` |
+
+Build A with its button handling changed for board `0x01` (43 bytes differ from
+build A). The button routine was compared with the original in an emulator; the
+image has not been confirmed on a badge, and USB / charging detection is
+unchanged, so it may not work on this board:
+
+| File | Area | Size | SHA-256 |
+|------|------|------|---------|
+| [`firmware.bin`](https://anondrop.net/woeju6ezmkdvke264usq) | Code flash | 200704 bytes | `eb0ac7d0c42c148a1ff807c09cc2839a3b3f13ef77e3e98b6059b3cf373d5bbb` |
+| [`eeprom.bin`](https://anondrop.net/kqx7huubskbhardex34q)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
+
+Check the downloads, for example:
 
 ```sh
 sha256sum oem_firmware_badge1.bin oem_eeprom.bin
@@ -364,9 +427,8 @@ wchisp eeprom erase
 wchisp eeprom write oem_eeprom.bin
 ```
 
-Do not skip the data flash. With the original firmware running on top of
-leftover data, the first messages may look fine while later ones show up as
-garbage.
+Do not skip the data flash. During our testing, a badge put back to build B
+without it showed the first stored messages fine and later ones as garbage.
 
 To return to this firmware afterwards, flash it again as described in
 [Installation](#installation).
