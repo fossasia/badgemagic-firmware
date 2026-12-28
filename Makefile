@@ -93,7 +93,7 @@ src/font3x5.c \
 src/power.c \
 src/util.c \
 src/game.c \
-src/ble/profile/OTAprofile.c \
+$(OTA_SOURCES) \
 src/flappy.c \
 src/pong.c \
 
@@ -187,19 +187,29 @@ CFLAGS += -MMD -MP
 # LDFLAGS
 #######################################
 # link script
-# Slot selection: A or B (default A)
-SLOT ?= A
-
-ifeq ($(SLOT), A)
-	LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotA.ld
+# Image layout, selected with SLOT:
+#   (not set)  one self-contained image at 0x0 that can be flashed directly.
+#              No wireless firmware update.
+#   A or B     dual-boot slot image with wireless firmware update. Only boots
+#              together with the bootloader, see bootloader/README.md.
+ifeq ($(SLOT),)
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link.ld
+else ifeq ($(SLOT), A)
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotA.ld
 else ifeq ($(SLOT), B)
-	LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotB.ld
+  LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link_SlotB.ld
 else
-	$(error SLOT must be A or B)
+  $(error SLOT must be A, B or not set)
 endif
 
+# Only part of the dual-boot layouts
+OTA_ONLY_SOURCES = src/ble/profile/OTAprofile.c
+
+ifneq ($(SLOT),)
 TARGET = badgemagic-ch582-slot$(SLOT)
-CFLAGS += -DTHIS_SLOT_$(SLOT)
+CFLAGS += -DOTA_ENABLED -DTHIS_SLOT_$(SLOT)
+OTA_SOURCES = $(OTA_ONLY_SOURCES)
+endif
 
 # libraries
 LIBS = -lc -lm -lnosys \
@@ -255,10 +265,14 @@ isp: $(BUILD_DIR)/$(TARGET).bin
 #######################################
 # clean up
 #######################################
+# Objects of the dual-boot layouts are removed in every layout, so that a
+# build with another SLOT cannot pick up a stale one.
+OTA_ONLY_OBJECTS = $(addprefix $(BUILD_DIR)/, $(OTA_ONLY_SOURCES:.c=.o))
+
 clean:
-	rm -f $(OBJECTS)
-	rm -f $(OBJECTS:%.o=%.d)
-	rm -f $(OBJECTS:%.o=%.lst)
+	rm -f $(OBJECTS) $(OTA_ONLY_OBJECTS)
+	rm -f $(OBJECTS:%.o=%.d) $(OTA_ONLY_OBJECTS:%.o=%.d)
+	rm -f $(OBJECTS:%.o=%.lst) $(OTA_ONLY_OBJECTS:%.o=%.lst)
 	rm -f $(BUILD_DIR)/$(TARGET).*
 	find $(BUILD_DIR) -type d -empty -delete 
 

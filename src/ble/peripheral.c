@@ -1,8 +1,10 @@
 #include "CH58xBLE_LIB.h"
 #include "setup.h"
 #include "../config.h"
+#ifdef OTA_ENABLED
 #include "ota.h"
 #include "profile/OTAprofile.h"
+#endif
 #include "profile.h"
 #include <stdio.h>
 #include "../usb/usb.h"
@@ -10,6 +12,7 @@
 
 #define ADV_UUID    (0xFEE0)
 
+#ifdef OTA_ENABLED
 void OTA_IAPReadDataComplete(unsigned char index);
 void OTA_IAPWriteData(unsigned char index, unsigned char *p_data, unsigned char w_len);
 void OTA_IAP_SendCMDDealSta(uint8_t deal_status);
@@ -18,9 +21,11 @@ void Rec_OTA_IAP_DataDeal(void);
 // display hooks, defined in src/main.c
 extern void disp_ota_progress(uint8_t percent);
 extern void disp_ota_cancel(void);
+#endif
 
 static uint8 taskid = INVALID_TASK_ID;
 
+#ifdef OTA_ENABLED
 // OTA progress tracking — set on CMD_IAP_ERASE, advanced on each successful
 // CMD_IAP_PROM write. Percent is throttled so we redraw the display only
 // when the shown number actually changes, not on every ~16-byte BLE packet.
@@ -30,26 +35,27 @@ static uint8_t ota_last_pct = 0xFF;
 
 static void ota_progress_reset(uint32_t total_bytes)
 {
-    ota_total_bytes = total_bytes;
-    ota_written_bytes = 0;
-    ota_last_pct = 0xFF;
-    disp_ota_progress(0);
+	ota_total_bytes = total_bytes;
+	ota_written_bytes = 0;
+	ota_last_pct = 0xFF;
+	disp_ota_progress(0);
 }
 
 static void ota_progress_advance(uint32_t written_len)
 {
-    if (!ota_total_bytes)
-        return;
+	if (!ota_total_bytes)
+		return;
 
-    ota_written_bytes += written_len;
-    uint32_t pct = (ota_written_bytes * 100) / ota_total_bytes;
-    if (pct > 99)
-        pct = 99; // reserve 100% for CMD_IAP_END success
-    if (pct != ota_last_pct) {
-        ota_last_pct = pct;
-        disp_ota_progress(pct);
-    }
+	ota_written_bytes += written_len;
+	uint32_t pct = (ota_written_bytes * 100) / ota_total_bytes;
+	if (pct > 99)
+		pct = 99; // reserve 100% for CMD_IAP_END success
+	if (pct != ota_last_pct) {
+		ota_last_pct = pct;
+		disp_ota_progress(pct);
+	}
 }
+#endif // OTA_ENABLED
 
 typedef struct
 {
@@ -87,6 +93,7 @@ static uint8 advertData[] = {
 // Connection item list
 static peripheralConnItem_t conn_list;
 
+#ifdef OTA_ENABLED
 // OTA IAP VARIABLES
 OTA_IAP_CMD_t iap_rec_data;
 uint32_t OpParaDataLen = 0;
@@ -98,6 +105,7 @@ uint32_t EraseAdd = 0;
 uint32_t EraseBlockNum = 0;
 uint32_t EraseBlockCnt = 0;
 uint8_t VerifyStatus = 0;
+#endif
 
 static void initConn(peripheralConnItem_t *conn)
 {
@@ -150,9 +158,11 @@ static void link_onTerminated(gapRoleEvent_t *pe)
 	legacy_reset_auth(); //clears authorised flag on disconnect
 	enable_advertising(TRUE);
 
+#ifdef OTA_ENABLED
 	// If the phone dropped mid-OTA, don't leave "UPDATING" stuck on screen.
 	// No-op if no update was in progress.
 	disp_ota_cancel();
+#endif
 
 	if(event->connectionHandle == conn_list.connHandle) {
 		conn_list.connHandle = GAP_CONNHANDLE_INIT;
@@ -220,10 +230,12 @@ static gapBondCBs_t bond_managers = {
 	NULL
 };
 
+#ifdef OTA_ENABLED
 static OTAProfileCBs_t Peripheral_OTA_IAPProfileCBs = {
-    OTA_IAPReadDataComplete,
-    OTA_IAPWriteData
+	OTA_IAPReadDataComplete,
+	OTA_IAPWriteData
 };
+#endif
 
 static uint16 peripheral_task(uint8 task_id, uint16 events)
 {
@@ -236,21 +248,23 @@ static uint16 peripheral_task(uint8 task_id, uint16 events)
 		return (events ^ SYS_EVENT_MSG);
 	}
 
+#ifdef OTA_ENABLED
 	if(events & OTA_FLASH_ERASE_EVT) {
-    uint8_t status;
-    status = FLASH_ROM_ERASE(EraseAdd + EraseBlockCnt * FLASH_BLOCK_SIZE, FLASH_BLOCK_SIZE);
-    if(status != SUCCESS) {
-        disp_ota_cancel();
-        OTA_IAP_SendCMDDealSta(status);
-        return (events ^ OTA_FLASH_ERASE_EVT);
-    }
-    EraseBlockCnt++;
-    if(EraseBlockCnt >= EraseBlockNum) {
-        OTA_IAP_SendCMDDealSta(status);
-        return (events ^ OTA_FLASH_ERASE_EVT);
-    }
-    return (events);
+	uint8_t status;
+	status = FLASH_ROM_ERASE(EraseAdd + EraseBlockCnt * FLASH_BLOCK_SIZE, FLASH_BLOCK_SIZE);
+	if(status != SUCCESS) {
+		disp_ota_cancel();
+		OTA_IAP_SendCMDDealSta(status);
+		return (events ^ OTA_FLASH_ERASE_EVT);
+	}
+	EraseBlockCnt++;
+	if(EraseBlockCnt >= EraseBlockNum) {
+		OTA_IAP_SendCMDDealSta(status);
+		return (events ^ OTA_FLASH_ERASE_EVT);
+	}
+	return (events);
 }
+#endif
 
 	return 0;
 }
@@ -290,7 +304,7 @@ static int setup_scan_rsp(char *name, uint8_t len)
 		len + 1,
 		GAP_ADTYPE_LOCAL_NAME_COMPLETE,
 	};
-	
+
 	if (len < (31 - 11)) {
 		tmos_memcpy(&scanRspData[11], name, len);
 		ret = -1;
@@ -315,7 +329,7 @@ static void gap_init()
 	GAPRole_SetParameter(GAPROLE_ADVERT_DATA, sizeof(advertData), advertData);
 	GAPRole_SetParameter(GAPROLE_MIN_CONN_INTERVAL, sizeof(uint16), &min_interval);
 	GAPRole_SetParameter(GAPROLE_MAX_CONN_INTERVAL, sizeof(uint16), &max_interval);
-	
+
 	// Set the GAP Characteristics
 	GGS_SetParameter(GGS_DEVICE_NAME_ATT, 20,
 				badge_cfg.ble_devname);
@@ -337,8 +351,10 @@ static void gap_init()
 
 	GGS_AddService(GATT_ALL_SERVICES);
 	GATTServApp_AddService(GATT_ALL_SERVICES);
+#ifdef OTA_ENABLED
 	OTAProfile_AddService(GATT_ALL_SERVICES);
 	OTAProfile_RegisterAppCBs(&Peripheral_OTA_IAPProfileCBs);
+#endif
 }
 
 void peripheral_init()
@@ -351,127 +367,128 @@ void peripheral_init()
 	GAPRole_PeripheralStartDevice(taskid, &bond_managers, &gap_handlers);
 }
 
+#ifdef OTA_ENABLED
 void OTA_IAP_SendData(uint8_t *p_send_data, uint8_t send_len)
 {
-    OTAProfile_SendData(OTAPROFILE_CHAR, p_send_data, send_len);
+	OTAProfile_SendData(OTAPROFILE_CHAR, p_send_data, send_len);
 }
 
 void OTA_IAP_SendCMDDealSta(uint8_t deal_status)
 {
-    uint8_t send_buf[2];
-    send_buf[0] = deal_status;
-    send_buf[1] = 0;
-    OTA_IAP_SendData(send_buf, 2);
+	uint8_t send_buf[2];
+	send_buf[0] = deal_status;
+	send_buf[1] = 0;
+	OTA_IAP_SendData(send_buf, 2);
 }
 
 void OTA_IAP_CMDErrDeal(void)
 {
-    OTA_IAP_SendCMDDealSta(0xfe);
+	OTA_IAP_SendCMDDealSta(0xfe);
 }
 
 void SwitchImageFlag(uint8_t new_flag)
 {
-    uint8_t r_st, e_st, w_st;
-    r_st = EEPROM_READ(OTA_DATAFLASH_ADD, (uint32_t *)&block_buf[0], 4);
-    e_st = EEPROM_ERASE(OTA_DATAFLASH_ADD, EEPROM_PAGE_SIZE);
-    block_buf[0] = new_flag;
-    w_st = EEPROM_WRITE(OTA_DATAFLASH_ADD, (uint32_t *)&block_buf[0], 4);
+	uint8_t r_st, e_st, w_st;
+	r_st = EEPROM_READ(OTA_DATAFLASH_ADD, (uint32_t *)&block_buf[0], 4);
+	e_st = EEPROM_ERASE(OTA_DATAFLASH_ADD, EEPROM_PAGE_SIZE);
+	block_buf[0] = new_flag;
+	w_st = EEPROM_WRITE(OTA_DATAFLASH_ADD, (uint32_t *)&block_buf[0], 4);
 
-    {
-        char buf[80];
-        int len = snprintf(buf, sizeof(buf),
-            "switchflag: addr=%08lx new=%02x r=%02x e=%02x w=%02x\r\n",
-            (unsigned long)OTA_DATAFLASH_ADD, new_flag, r_st, e_st, w_st);
-        cdc_tx_poll((uint8_t *)buf, len, 100);
-    }
+	{
+		char buf[80];
+		int len = snprintf(buf, sizeof(buf),
+			"switchflag: addr=%08lx new=%02x r=%02x e=%02x w=%02x\r\n",
+			(unsigned long)OTA_DATAFLASH_ADD, new_flag, r_st, e_st, w_st);
+		cdc_tx_poll((uint8_t *)buf, len, 100);
+	}
 }
 
 void DisableAllIRQ(void)
 {
-    SYS_DisableAllIrq(NULL);
+	SYS_DisableAllIrq(NULL);
 }
 
 void Rec_OTA_IAP_DataDeal(void)
 {
-    switch(iap_rec_data.other.buf[0])
-    {
-        case CMD_IAP_PROM:
-        {
-            uint8_t status;
-            OpParaDataLen = iap_rec_data.program.len;
-            OpAdd = (uint32_t)(iap_rec_data.program.addr[0]);
-            OpAdd |= ((uint32_t)(iap_rec_data.program.addr[1]) << 8);
-            OpAdd = OpAdd * 16;
-            OpAdd += OTA_TARGET_START_ADD;
-            status = FLASH_ROM_WRITE(OpAdd, iap_rec_data.program.buf, (uint16_t)OpParaDataLen);
+	switch(iap_rec_data.other.buf[0])
+	{
+		case CMD_IAP_PROM:
+		{
+			uint8_t status;
+			OpParaDataLen = iap_rec_data.program.len;
+			OpAdd = (uint32_t)(iap_rec_data.program.addr[0]);
+			OpAdd |= ((uint32_t)(iap_rec_data.program.addr[1]) << 8);
+			OpAdd = OpAdd * 16;
+			OpAdd += OTA_TARGET_START_ADD;
+			status = FLASH_ROM_WRITE(OpAdd, iap_rec_data.program.buf, (uint16_t)OpParaDataLen);
 
-            {
-                char buf[64];
-                int len = snprintf(buf, sizeof(buf),
-                    "prom add=%08lx len=%u st=%02x\r\n",
-                    (unsigned long)OpAdd, (unsigned)OpParaDataLen, status);
-                cdc_tx_poll((uint8_t *)buf, len, 100);
-            }
+			{
+				char buf[64];
+				int len = snprintf(buf, sizeof(buf),
+					"prom add=%08lx len=%u st=%02x\r\n",
+					(unsigned long)OpAdd, (unsigned)OpParaDataLen, status);
+				cdc_tx_poll((uint8_t *)buf, len, 100);
+			}
 
-            if (status == SUCCESS)
-                ota_progress_advance(OpParaDataLen);
-            else
-                disp_ota_cancel();
+			if (status == SUCCESS)
+				ota_progress_advance(OpParaDataLen);
+			else
+				disp_ota_cancel();
 
-            OTA_IAP_SendCMDDealSta(status);
-            break;
-        }
-        case CMD_IAP_ERASE:
-        {
-            OpAdd = (uint32_t)(iap_rec_data.erase.addr[0]);
-            OpAdd |= ((uint32_t)(iap_rec_data.erase.addr[1]) << 8);
-            OpAdd = OpAdd * 16;
-            OpAdd += OTA_TARGET_START_ADD;
-            EraseBlockNum = (uint32_t)(iap_rec_data.erase.block_num[0]);
-            EraseBlockNum |= ((uint32_t)(iap_rec_data.erase.block_num[1]) << 8);
-            EraseAdd = OpAdd;
-            EraseBlockCnt = 0;
-            VerifyStatus = 0;
+			OTA_IAP_SendCMDDealSta(status);
+			break;
+		}
+		case CMD_IAP_ERASE:
+		{
+			OpAdd = (uint32_t)(iap_rec_data.erase.addr[0]);
+			OpAdd |= ((uint32_t)(iap_rec_data.erase.addr[1]) << 8);
+			OpAdd = OpAdd * 16;
+			OpAdd += OTA_TARGET_START_ADD;
+			EraseBlockNum = (uint32_t)(iap_rec_data.erase.block_num[0]);
+			EraseBlockNum |= ((uint32_t)(iap_rec_data.erase.block_num[1]) << 8);
+			EraseAdd = OpAdd;
+			EraseBlockCnt = 0;
+			VerifyStatus = 0;
 
-            {
-                char buf[96];
-                int len = snprintf(buf, sizeof(buf),
-                    "erase add=%08lx num=%lu end=%08lx Bstart=%08lx IAPstart=%08lx\r\n",
-                    (unsigned long)EraseAdd, (unsigned long)EraseBlockNum,
-                    (unsigned long)(EraseAdd + (EraseBlockNum - 1) * FLASH_BLOCK_SIZE),
-                    (unsigned long)OTA_TARGET_START_ADD, (unsigned long)IMAGE_IAP_START_ADD);
-                cdc_tx_poll((uint8_t *)buf, len, 100);
-            }
+			{
+				char buf[96];
+				int len = snprintf(buf, sizeof(buf),
+					"erase add=%08lx num=%lu end=%08lx Bstart=%08lx IAPstart=%08lx\r\n",
+					(unsigned long)EraseAdd, (unsigned long)EraseBlockNum,
+					(unsigned long)(EraseAdd + (EraseBlockNum - 1) * FLASH_BLOCK_SIZE),
+					(unsigned long)OTA_TARGET_START_ADD, (unsigned long)IMAGE_IAP_START_ADD);
+				cdc_tx_poll((uint8_t *)buf, len, 100);
+			}
 
-            if(EraseAdd < OTA_TARGET_START_ADD || (EraseAdd + (EraseBlockNum - 1) * FLASH_BLOCK_SIZE) > IMAGE_IAP_START_ADD)
-            {
-                disp_ota_cancel();
-                OTA_IAP_SendCMDDealSta(0xFF);
-            }
-            else
-            {
-                // First command of a real update — start the "UPDATING" screen
-                // and size the progress bar off the erase range, since that's
-                // the closest thing we have to the incoming image size.
-                ota_progress_reset(EraseBlockNum * FLASH_BLOCK_SIZE);
-                tmos_set_event(taskid, OTA_FLASH_ERASE_EVT);
-            }
-            break;
-        }
-        case CMD_IAP_VERIFY:
-        {
-            uint8_t status = 0;
-            OpParaDataLen = iap_rec_data.verify.len;
-            OpAdd = (uint32_t)(iap_rec_data.verify.addr[0]);
-            OpAdd |= ((uint32_t)(iap_rec_data.verify.addr[1]) << 8);
-            OpAdd = OpAdd * 16;
-            OpAdd += OTA_TARGET_START_ADD;
-            status = FLASH_ROM_VERIFY(OpAdd, iap_rec_data.verify.buf, OpParaDataLen);
-            VerifyStatus |= status;
-            OTA_IAP_SendCMDDealSta(VerifyStatus);
-            break;
-        }
-        case CMD_IAP_END:
+			if(EraseAdd < OTA_TARGET_START_ADD || (EraseAdd + (EraseBlockNum - 1) * FLASH_BLOCK_SIZE) > IMAGE_IAP_START_ADD)
+			{
+				disp_ota_cancel();
+				OTA_IAP_SendCMDDealSta(0xFF);
+			}
+			else
+			{
+				// First command of a real update — start the "UPDATING" screen
+				// and size the progress bar off the erase range, since that's
+				// the closest thing we have to the incoming image size.
+				ota_progress_reset(EraseBlockNum * FLASH_BLOCK_SIZE);
+				tmos_set_event(taskid, OTA_FLASH_ERASE_EVT);
+			}
+			break;
+		}
+		case CMD_IAP_VERIFY:
+		{
+			uint8_t status = 0;
+			OpParaDataLen = iap_rec_data.verify.len;
+			OpAdd = (uint32_t)(iap_rec_data.verify.addr[0]);
+			OpAdd |= ((uint32_t)(iap_rec_data.verify.addr[1]) << 8);
+			OpAdd = OpAdd * 16;
+			OpAdd += OTA_TARGET_START_ADD;
+			status = FLASH_ROM_VERIFY(OpAdd, iap_rec_data.verify.buf, OpParaDataLen);
+			VerifyStatus |= status;
+			OTA_IAP_SendCMDDealSta(VerifyStatus);
+			break;
+		}
+		case CMD_IAP_END:
 		{
 			/* Check IAP region is present before triggering copy */
 			uint32_t iap_check = 0;
@@ -515,8 +532,8 @@ void Rec_OTA_IAP_DataDeal(void)
 			break;
 		}
 
-        case CMD_IAP_INFO:
-        {	
+		case CMD_IAP_INFO:
+		{
 			/* read first 4 bytes of IAP region */
 			uint32_t iap_check = 0;
 			FLASH_ROM_READ(IMAGE_IAP_START_ADD, &iap_check, 4);
@@ -528,51 +545,52 @@ void Rec_OTA_IAP_DataDeal(void)
 				(unsigned long)iap_check);
 			cdc_tx_poll((uint8_t *)iap_buf, iap_len, 100);
 
-            uint8_t send_buf[20];
-            send_buf[0] = THIS_IMAGE_FLAG;
-            send_buf[1] = (uint8_t)(IMAGE_SIZE & 0xff);
-            send_buf[2] = (uint8_t)((IMAGE_SIZE >> 8) & 0xff);
-            send_buf[3] = (uint8_t)((IMAGE_SIZE >> 16) & 0xff);
-            send_buf[4] = (uint8_t)((IMAGE_SIZE >> 24) & 0xff);
-            send_buf[5] = (uint8_t)(FLASH_BLOCK_SIZE & 0xff);
-            send_buf[6] = (uint8_t)((FLASH_BLOCK_SIZE >> 8) & 0xff);
-            send_buf[7] = R8_CHIP_ID & 0xFF;
+			uint8_t send_buf[20];
+			send_buf[0] = THIS_IMAGE_FLAG;
+			send_buf[1] = (uint8_t)(IMAGE_SIZE & 0xff);
+			send_buf[2] = (uint8_t)((IMAGE_SIZE >> 8) & 0xff);
+			send_buf[3] = (uint8_t)((IMAGE_SIZE >> 16) & 0xff);
+			send_buf[4] = (uint8_t)((IMAGE_SIZE >> 24) & 0xff);
+			send_buf[5] = (uint8_t)(FLASH_BLOCK_SIZE & 0xff);
+			send_buf[6] = (uint8_t)((FLASH_BLOCK_SIZE >> 8) & 0xff);
+			send_buf[7] = R8_CHIP_ID & 0xFF;
 			send_buf[8] = 0;
 
 			char buf[64];
 			int len = snprintf(buf, sizeof(buf),
 				"ota info flag=%02x size=%08lx blk=%04x chip=%02x\r\n",
-				send_buf[0], (unsigned long)((uint32_t)send_buf[1] | (uint32_t)send_buf[2]<<8 | (uint32_t)send_buf[3]<<16 | 
+				send_buf[0], (unsigned long)((uint32_t)send_buf[1] | (uint32_t)send_buf[2]<<8 | (uint32_t)send_buf[3]<<16 |
 				(uint32_t)send_buf[4]<<24), (unsigned)((uint16_t)send_buf[5] | (uint16_t)send_buf[6]<<8), send_buf[7]);
 			cdc_tx_poll((uint8_t *)buf, len, 100);
 
-            OTA_IAP_SendData(send_buf, 20);
-            break;
-        }
+			OTA_IAP_SendData(send_buf, 20);
+			break;
+		}
 
-        default:
-        {
+		default:
+		{
 			char buf[48];
 			int len = snprintf(buf, sizeof(buf), "ota cmd err op=%02x\r\n", iap_rec_data.other.buf[0]);
 			cdc_tx_poll((uint8_t *)buf, len, 100);
 
-            OTA_IAP_CMDErrDeal();
-            break;
-        }
-    }
+			OTA_IAP_CMDErrDeal();
+			break;
+		}
+	}
 }
 
 void OTA_IAPReadDataComplete(unsigned char index)
 {
-    // read complete, nothing to do
+	// read complete, nothing to do
 }
 
 void OTA_IAPWriteData(unsigned char index, unsigned char *p_data, unsigned char w_len)
-{	
+{
 	char buf[64];
-    int len = snprintf(buf, sizeof(buf), "ota write op=%02x len=%d\r\n", p_data[0], w_len);
-    cdc_tx_poll((uint8_t *)buf, len, 100);
+	int len = snprintf(buf, sizeof(buf), "ota write op=%02x len=%d\r\n", p_data[0], w_len);
+	cdc_tx_poll((uint8_t *)buf, len, 100);
 
-    tmos_memcpy((unsigned char *)&iap_rec_data, p_data, w_len);
-    Rec_OTA_IAP_DataDeal();
+	tmos_memcpy((unsigned char *)&iap_rec_data, p_data, w_len);
+	Rec_OTA_IAP_DataDeal();
 }
+#endif // OTA_ENABLED

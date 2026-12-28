@@ -41,7 +41,7 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	if (!gattPermitWrite(pAttr->permissions)) {
 		return ATT_ERR_WRITE_NOT_PERMITTED;
 	}
-	
+
 	uint16_t uuid = BUILD_UINT16(pAttr->type.uuid[0], pAttr->type.uuid[1]);
 	if(uuid == GATT_CLIENT_CHAR_CFG_UUID) {
 		bStatus_t ret = GATTServApp_ProcessCCCWriteReq(connHandle, pAttr, pValue, len,
@@ -121,7 +121,7 @@ static uint8 isNotifyEnabled(uint16 connHandle)
 /**
  * @brief   Send notify to client. Currently support one client connection
  *          only.
- * 
+ *
  * @param	val Value to be sent
  * @param	len length of val. This should not be larger than MTU.
  * @return	bStatus_t
