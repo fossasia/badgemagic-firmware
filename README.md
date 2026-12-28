@@ -283,7 +283,7 @@ Then, same as any firmware update:
 
 ```sh
 wchisp config reset
-wchisp flash badgemagic-<variant>.bin
+wchisp flash badgemagic-<version>-<variant>.bin
 ```
 
 Long-press KEY2 to enter ISP mode first if the badge isn't already there.

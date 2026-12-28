@@ -23,9 +23,12 @@ OPT = -Os
 # Releases are tagged release-X.Y (older ones vX.Y). The firmware shows the
 # version as vX.Y either way. --long keeps VERSION at least 9 characters long
 # on a tagged commit too, which the USB serial string relies on.
+# A tag name ends up in compiler and shell command lines, so everything but
+# letters, digits, '.', '_' and '-' is dropped from it.
 GIT_DESCRIBE = git describe --tags --match 'release-*' --match 'v*'
-VERSION = $(shell $(GIT_DESCRIBE) --long --dirty | sed 's/^release-/v/')
-VERSION_ABBR = $(shell ($(GIT_DESCRIBE) --abbrev=0 2>/dev/null || echo "unknown") | sed 's/^release-/v/')
+VERSION_FILTER = sed 's/^release-/v/' | tr -cd 'A-Za-z0-9._-'
+VERSION = $(shell $(GIT_DESCRIBE) --long --dirty | $(VERSION_FILTER))
+VERSION_ABBR = $(shell ($(GIT_DESCRIBE) --abbrev=0 2>/dev/null || echo "unknown") | $(VERSION_FILTER))
 ifeq ($(VERSION_ABBR),unknown)
 	$(warning Unable to determine version from git tags)
 endif

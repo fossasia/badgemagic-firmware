@@ -10,13 +10,25 @@
 #   badgemagic-<version>-<variant>.bin        single image, flashed directly
 #   badgemagic-<version>-<variant>-slotA.bin  dual boot, slot A
 #   badgemagic-<version>-<variant>-slotB.bin  dual boot, slot B
+#
+# The files are built in a temporary directory and only moved to the output
+# directory once all of them are there. In the output directory only files
+# named badgemagic-*.bin and SHA256SUMS are replaced.
 set -eu
 
+: "${PREFIX:?set PREFIX to the toolchain prefix, see README.md}"
+
+# The output directory is relative to where the script was called from
 OUT=${1:-release}
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 
-: "${PREFIX:?set PREFIX to the toolchain prefix, see README.md}"
+# Each build gets exactly the flags of its variant, not what the caller exported
+unset HARDWARE_REV1 HARDWARE_REV3 KEY_COUNT LED_T_PB6 KEY1_ACTIVE_LOW \
+	SWAP_KEYS SLOT DEBUG BUILD_DIR TARGET
 
 # The key2-top image is only correct if the Makefile knows its flags.
 for flag in LED_T_PB6 KEY1_ACTIVE_LOW SWAP_KEYS; do
@@ -28,13 +40,19 @@ done
 
 # Same version the Makefile puts into the firmware, e.g. v0.2
 VERSION=$(make -s print-version-abbr)
+case $VERSION in
+v[0-9]*) ;;
+*)
+	echo "error: unexpected version '$VERSION'" >&2
+	exit 1
+	;;
+esac
 
 JOBS=$(nproc 2>/dev/null || echo 2)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-
-rm -rf "$OUT"
-mkdir -p "$OUT"
+STAGE=$WORK/stage
+mkdir "$STAGE"
 
 # build_one <variant name> <slot: "", A or B> [make variables...]
 build_one() {
@@ -56,7 +74,7 @@ build_one() {
 		echo "error: build of $file failed" >&2
 		exit 1
 	}
-	cp "$dir/$built" "$OUT/$file"
+	cp "$dir/$built" "$STAGE/$file"
 }
 
 # build <variant name> [make variables...]: all three layouts
@@ -76,7 +94,11 @@ build usb-c-gen2-2key-key2-top     KEY_COUNT=2 LED_T_PB6=1 KEY1_ACTIVE_LOW=1 SWA
 build usb-c-gen3-4key              HARDWARE_REV3=1 KEY_COUNT=4
 build usb-c-gen3-2key              HARDWARE_REV3=1 KEY_COUNT=2
 
-(cd "$OUT" && sha256sum badgemagic-*.bin >SHA256SUMS)
+(cd "$STAGE" && sha256sum badgemagic-*.bin >SHA256SUMS)
+
+# Everything was built: replace what an earlier run left in the output directory
+rm -f "$OUT"/badgemagic-*.bin "$OUT"/SHA256SUMS
+mv "$STAGE"/* "$OUT"/
 
 echo
 echo "Version $VERSION, files in $OUT:"

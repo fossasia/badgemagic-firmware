@@ -14,16 +14,19 @@ permissions:
 
 env:
   MRS_TOOLCHAIN: MRS_Toolchain_Linux_x64_V1.92
+  MRS_TOOLCHAIN_SHA256: 33e0dd7581a2eea25bc5d1aa2c31f5c8b316e543b954d84f9e1ffc5999e93fea
 
 jobs:
-  release:
+  # Runs the downloaded toolchain, so it gets no write access to the repository
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # tags for versioning, history for the master check
+          persist-credentials: false
 
       - name: Check the tag
         env:
@@ -33,9 +36,15 @@ jobs:
             echo "::error::Tag '$TAG' is not of the form release-X.Y or release-X.Y.Z"
             exit 1
           fi
-          # The version is shown as vX.Y; the USB serial string holds 9 characters of it
-          if [ "$(printf '%s' "v${TAG#release-}" | wc -c)" -gt 9 ]; then
-            echo "::error::Version 'v${TAG#release-}' is longer than 9 characters"
+          VERSION="v${TAG#release-}"
+          # The USB serial string holds 9 characters of the version
+          if [ "${#VERSION}" -gt 9 ]; then
+            echo "::error::Version '$VERSION' is longer than 9 characters"
+            exit 1
+          fi
+          # Releases before this workflow were tagged vX.Y
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "::error::Version '$VERSION' was already released as tag '$VERSION'"
             exit 1
           fi
           git fetch --no-tags origin master
@@ -49,12 +58,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.MRS_TOOLCHAIN }}
-          key: ${{ env.MRS_TOOLCHAIN }}-cache
+          key: ${{ env.MRS_TOOLCHAIN }}-${{ env.MRS_TOOLCHAIN_SHA256 }}
 
       - if: ${{ steps.cache-toolchain.outputs.cache-hit != 'true' }}
         name: Download toolchain
         run: |
-          wget https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases/download/1.92-toolchain/${{ env.MRS_TOOLCHAIN }}.tar.xz
+          wget -nv https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases/download/1.92-toolchain/${{ env.MRS_TOOLCHAIN }}.tar.xz
+          echo "${{ env.MRS_TOOLCHAIN_SHA256 }}  ${{ env.MRS_TOOLCHAIN }}.tar.xz" | sha256sum -c -
           tar -xf ${{ env.MRS_TOOLCHAIN }}.tar.xz
 
       - name: Build release binaries
@@ -62,13 +72,58 @@ jobs:
           export PREFIX=$PWD/${{ env.MRS_TOOLCHAIN }}/RISC-V_Embedded_GCC/bin/riscv-none-embed-
           tools/release/build-release.sh release
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  # Has write access, but only handles the files built above
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" release/* \
-            --verify-tag \
-            --title "v${TAG#release-}" \
-            --notes-file tools/release/notes-header.md \
-            --generate-notes
+          # The binaries were built from GITHUB_SHA: stop if the tag was moved meanwhile
+          now=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          if [ "$now" != "$GITHUB_SHA" ]; then
+            echo "::error::Tag '$TAG' now points to $now, the binaries were built from $GITHUB_SHA"
+            exit 1
+          fi
+
+          (cd release && sha256sum -c --quiet SHA256SUMS)
+
+          # Draft first and publish last, so that a release is never public with
+          # only some of its files. A rerun completes an existing draft.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "::error::Release '$TAG' is already published"
+              exit 1
+            fi
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* \
+              --draft \
+              --verify-tag \
+              --title "v${TAG#release-}" \
+              --notes-file tools/release/notes-header.md \
+              --generate-notes
+          fi
+          gh release edit "$TAG" --draft=false
