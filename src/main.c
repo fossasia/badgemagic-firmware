@@ -987,7 +987,8 @@ int main()
 	usb_start();
 
 	led_init();
-	TMR0_TimerInit((FREQ_SYS / 2000) / 2);
+	// 88 ticks per pass over the display: about 80 passes per second
+	TMR0_TimerInit(FREQ_SYS / 7000);
 	TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
 	PFIC_EnableIRQ(TMR0_IRQn);
 
