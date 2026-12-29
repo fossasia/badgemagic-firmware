@@ -753,8 +753,18 @@ static void security_submenu_nav()
 
 static void security_submenu_select()
 {
+	uint8_t old = badge_cfg.ble_security;
+
 	badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
-	cfg_writeflash_def(&badge_cfg);
+	if (cfg_writeflash_def(&badge_cfg)) {
+		// Not saved: keep the old setting and show it
+		badge_cfg.ble_security = old;
+		security_submenu_sel = old ? 0 : 1;
+		disp_security_submenu();
+		return;
+	}
+	// A client authorized before the change has to give the code again
+	legacy_reset_auth();
 	return_to_menu();
 }
 
