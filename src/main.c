@@ -633,6 +633,7 @@ static void menu_select(){
 			break;
 		case MENU_IDX_OFF:
 			mode = POWER_OFF;
+			stop_all_animation(); // blank the display right away
 			// When OFF is selected with the boot key, wait for its release:
 			// a longer hold enters the bootloader instead.
 			if (isBootKeyPressed())

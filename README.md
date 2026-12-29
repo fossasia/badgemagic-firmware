@@ -647,6 +647,9 @@ Menu scrolling, the clock submenu, and the stopwatch behave exactly the same
 either way — the only change is that KEY1 long-press and KEY2 long-press now
 do the job KEY3 and KEY4 used to do.
 
+When OFF is selected, the display goes dark right away and the badge powers off
+once the button is released.
+
 ### Upload Protocol
 
 Here is some documentation on the [BLE package format](BadgeBLE.md). There still are some unclear parts, but it seems to work.
