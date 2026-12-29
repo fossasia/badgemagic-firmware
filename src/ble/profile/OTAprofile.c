@@ -312,6 +312,13 @@ static bStatus_t OTAProfile_WriteAttrCB(uint16_t connHandle, gattAttribute_t *pA
         {
             case OTAPROFILE_CHAR_UUID:
             {
+                // Longer than any command, and than the buffer it is copied to
+                if(len > sizeof(OTAProfileWriteBuf))
+                {
+                    status = ATT_ERR_INVALID_VALUE_SIZE;
+                    break;
+                }
+
                 // With BLE security on, only the read-only info query is
                 // served before the PIN. Erase, program, verify and end are
                 // refused, like an upload on the legacy profile.

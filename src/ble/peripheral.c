@@ -155,7 +155,6 @@ static void link_onTerminated(gapRoleEvent_t *pe)
 {
 	gapTerminateLinkEvent_t *event = (gapTerminateLinkEvent_t *)pe;
 	GAPRole_TerminateLink(pe->linkCmpl.connectionHandle);
-	legacy_reset_auth(); //clears authorised flag on disconnect
 	enable_advertising(TRUE);
 
 #ifdef OTA_ENABLED
@@ -165,6 +164,9 @@ static void link_onTerminated(gapRoleEvent_t *pe)
 #endif
 
 	if(event->connectionHandle == conn_list.connHandle) {
+		// The authorization belonged to this connection. A link that was
+		// refused because one is already open must not take it away.
+		legacy_reset_auth();
 		conn_list.connHandle = GAP_CONNHANDLE_INIT;
 		conn_list.connInterval = 0;
 		conn_list.connSlaveLatency = 0;
@@ -267,6 +269,11 @@ static uint16 peripheral_task(uint8 task_id, uint16 events)
 #endif
 
 	return 0;
+}
+
+int ble_is_connected()
+{
+	return conn_list.connHandle != GAP_CONNHANDLE_INIT;
 }
 
 void ble_enable_advertise()

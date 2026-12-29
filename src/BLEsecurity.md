@@ -110,6 +110,10 @@ clients need to:
 
 1. Detect the PIN prompt — the badge will reject the first `"wang"` write,
    next-gen command or firmware update command with an error if security is on.
+   For a firmware update, do not take the answer to the info query (`0x84`)
+   as a sign that no PIN is needed, since it is served without one, and send
+   the first erase command as a write with response: a refused write without
+   response gives no error.
 2. Prompt the user to enter the PIN shown on the badge.
 3. Send the PIN packet to `0xFEE1` as described above.
 4. Retry the `wang` transfer, command or update.
