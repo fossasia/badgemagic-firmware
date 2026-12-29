@@ -109,19 +109,21 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 5
+#define MENU_ITEMS_COUNT 6
 static const char *menu_labels[] = {
 	"ANIMATION",
 	"BT-PAIRING",
 	"CLOCK MODE",
 	"GAMES",
+	"SECURITY",
 	"OFF"
 };
 #define MENU_IDX_ANIMATION 0
 #define MENU_IDX_BLE       1
 #define MENU_IDX_CLOCK     2
 #define MENU_IDX_GAMES     3
-#define MENU_IDX_OFF       4
+#define MENU_IDX_SECURITY  4
+#define MENU_IDX_OFF       5
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -626,9 +628,9 @@ static void menu_select(){
 		case MENU_IDX_GAMES:
 			enter_games_submenu();
 			break;
-		/*case MENU_IDX_SECURITY:
+		case MENU_IDX_SECURITY:
 			enter_security_submenu();
-			break; */
+			break;
 		case MENU_IDX_OFF:
 			mode = POWER_OFF;
 			// When OFF is selected with the boot key, wait for its release:
@@ -751,8 +753,18 @@ static void security_submenu_nav()
 
 static void security_submenu_select()
 {
+	uint8_t old = badge_cfg.ble_security;
+
 	badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
-	cfg_writeflash_def(&badge_cfg);
+	if (cfg_writeflash_def(&badge_cfg)) {
+		// Not saved: keep the old setting and show it
+		badge_cfg.ble_security = old;
+		security_submenu_sel = old ? 0 : 1;
+		disp_security_submenu();
+		return;
+	}
+	// A client authorized before the change has to give the code again
+	legacy_reset_auth();
 	return_to_menu();
 }
 
