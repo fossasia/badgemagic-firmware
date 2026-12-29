@@ -5,6 +5,7 @@ void tmos_clockInit(void);
 void ble_hardwareInit(void);
 void peripheral_init(void);
 
+int ble_is_connected();
 void ble_enable_advertise();
 void ble_disable_advertise();
 

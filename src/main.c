@@ -873,6 +873,9 @@ static void enter_games_submenu(void)
 
 void return_to_menu()
 {
+	legacy_clear_auth_code(); // a PIN is only good for the session that showed it
+	if (!ble_is_connected())
+		legacy_reset_auth(); // nor is a bypass that nobody used
 	stop_all_animation();
 	tmos_stop_task(common_taskid, CLOCK_TICK);
 	tmos_stop_task(common_taskid, STOPWATCH_TICK);
