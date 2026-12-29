@@ -2,6 +2,21 @@
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)
 
+## Alternative firmwares
+
+Other firmwares that run on the same badge. They are separate projects, not
+maintained here: check each project's own notes on supported boards and risks
+before flashing.
+
+| Firmware | What it does |
+|----------|--------------|
+| [BadgeKino](https://github.com/marcoag/BadgeKino) | Plays one long movie in a loop, several minutes of animation uploaded over USB and stored in the chip's flash. No Bluetooth, text or menu. |
+| [MagicKey](https://github.com/marcoag/MagicKey) | Experimental security key: FIDO U2F and FIDO2, typed passwords, OATH, OpenPGP card and PIV over USB, confirmed with the badge's display and buttons. For learning only, the chip cannot protect the keys. |
+| [MagicDoom](https://github.com/marcoag/MagicDoom) | An original first-person maze shooter played with the two buttons. Game-only image, comes with a desktop simulator. |
+| [rustbadge](https://git.chaostreffbern.ch/ceemos/rustbadge) | Work-in-progress demo firmware in Rust. No Bluetooth or power management, the graphics are changed in the source code. |
+| [badgewitch](https://puck.moe/git/badgewitch) | Firmware with Bluetooth, including bonding, and USB over HID and CDC-ACM as in this firmware. |
+| [badge.magic.xecaz](https://github.com/xecaz/badge.magic.xecaz) | Demo-scene fork of this firmware built around an effects engine: 16 brightness levels per LED at about 76 pictures per second, firmware update over USB. No Bluetooth, menu, clock or games. |
+
 ## Supported Hardware
 
 > **Warning: Flashing this firmware on an unsupported badge can brick it permanently.**
