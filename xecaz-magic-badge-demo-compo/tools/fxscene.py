@@ -126,6 +126,18 @@ def turn(deg):
     return round(deg * 1024 / 360)
 
 
+def drawn_options(st, o, kind, where):
+    """glitch= on every drawn step, scroll= on those that did not have it of their own"""
+    if int(o.get("glitch", 0)):
+        # byte 18: its top two bits. The low six stay: they are the wormhole's depth
+        st[12] = (st[12] & 63) | (max(0, min(3, int(o["glitch"]))) << 6)
+    if int(o.get("scroll", 0)) and kind in ("wormhole", "moire", "stars"):
+        wait, tail = int(o.get("wait", 0)), int(o.get("tail", 0))
+        if "over" not in o or wait + tail >= st[2]:
+            sys.exit(f"{where}: scroll=1 needs over=NAME, and wait + tail must be shorter than the step")
+        st[3], st[4], st[13] = wait, tail, st[13] | 4
+
+
 class Text(bytes):
     """a text's letters, where a picture has its pixels"""
 
@@ -145,15 +157,8 @@ def build(path, a_old_text=False):
             sys.exit(f"{path}:{ln}: {msg}")
         DRAWN = ("plasma", "moire", "wormhole", "cubes", "checkwave", "gradient", "stars", "raster", "mandel")
         if pending and len(steps) > pending[0]:  # options that every drawn step takes, put in after it was built
-            st, o = steps[-1], pending[1]
-            if int(o.get("glitch", 0)):
-                st[12] = 16 | (min(3, int(o["glitch"])) << 6)
-            if int(o.get("scroll", 0)) and pending[2] in ("wormhole", "moire", "stars"):
-                wait, tail = int(o.get("wait", 0)), int(o.get("tail", 0))
-                if "over" not in o or wait + tail >= st[2]:
-                    sys.exit(f"{path}:{ln - 1}: scroll=1 needs over=NAME, and wait + tail must be shorter than the step")
-                st[3], st[4], st[13] = wait, tail, st[13] | 4
-        pending = (len(steps), opt, w[0]) if w[0] in DRAWN else None
+            drawn_options(steps[-1], *pending[1:])
+        pending = (len(steps), opt, w[0], f"{path}:{ln}") if w[0] in DRAWN else None
         if w[0] == "rate":
             ticks = round(1600 / float(pos[0]))  # units of 0.625 ms
             if not 16 <= ticks <= 255:
@@ -228,13 +233,15 @@ def build(path, a_old_text=False):
                 bad("twist out of range")
             steps.append([5, int(opt.get("curve", 1)) if int(opt.get("curve", 1)) in (2, 3) else 0, int(pos[0]), 0, 0, 0, 0, sq // 2, min(15, int(opt.get("level", 15))),
                           max(1, min(255, round(float(opt.get("speed", 1)) * 8))), tw & 255,
-                          int(opt.get("laps", 1)), max(2, min(120, round(float(opt.get("depth", 8)) * 2))), 0,
+                          int(opt.get("laps", 1)), max(2, min(63, round(float(opt.get("depth", 8)) * 2))), 0,
                           images[opt["over"]][0] + 1 if "over" in opt else 0])
             continue
         if w[0] == "cubes":
             if "over" in opt and opt["over"] not in images:
                 bad(f"no image called {opt['over']}")
             orbit = int(opt.get("orbit", 0))
+            if orbit and float(opt.get("radius", 14)) < 2 * float(opt.get("size", 1.9)):
+                bad("radius is too small for this size (it must be at least twice the size)")
             steps.append([6, 0, int(pos[0]), round(float(opt.get("radius", 14)) * 16) if orbit else 0, 0, 0, 0,
                           max(8, min(80, round(float(opt.get("size", 1.9 if orbit else 2.4)) * 16))),
                           min(15, int(opt.get("level", 15))),
@@ -409,11 +416,7 @@ def build(path, a_old_text=False):
             bad(f"no image called {opt['over']}")
         steps[-1] += [(1 if tile else 0) | (2 if int(opt.get("through", 0)) else 0) | (8 if int(opt.get("twin", 0)) or w[0] == "cross" else 0) | (16 if w[0] == "cross" else 0) | (32 if "start" in opt else 0) | (48 if w[0] == "view" and ("from" in opt or "to" in opt) else 0) | (128 if int(opt.get("third", 0)) else 0) | (4 if w[0] == "view" and int(opt.get("scroll", 0)) else 0), images[opt["over"]][0] + 1 if "over" in opt else 0]
     if pending and len(steps) > pending[0]:  # the same for the last line
-        st, o = steps[-1], pending[1]
-        if int(o.get("glitch", 0)):
-            st[12] = 16 | (min(3, int(o["glitch"])) << 6)
-        if int(o.get("scroll", 0)) and pending[2] in ("wormhole", "moire", "stars"):
-            st[3], st[4], st[13] = int(o.get("wait", 0)), int(o.get("tail", 0)), st[13] | 4
+        drawn_options(steps[-1], *pending[1:])
     if not steps:
         sys.exit("a scene needs at least one step")
     if len(images) > 64 or len(steps) > 255:

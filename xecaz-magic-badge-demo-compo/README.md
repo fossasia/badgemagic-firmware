@@ -18,7 +18,7 @@ This firmware has no Bluetooth, menu, clock or games. You do this at your own ri
 
 | Path | What |
 |---|---|
-| `bin/xecaz-demo-compo-bc08ab48.bin` | the firmware image that ran at the compo (53,300 bytes, for boards with 2 keys and LED line T on PB6) |
+| `bin/xecaz-demo-compo-60894ea8.bin` | the firmware image (54,448 bytes, for boards with 2 keys and LED line T on PB6): what ran at the compo plus the fixes from this pull request's review (see the end) |
 | `fw/src`, `fw/Makefile` | its source: this repository's `src` at commit `b2137f0`, changed (see below) |
 | `gfx/whoami_make.py` | writes the demo: `gfx/whoami.fx` (loops) and `gfx/whoami_once.fx` (plays once, then stays dark) |
 | `gfx/*.png` | the demo's pictures (logo, gradients, two strips of a photo of the board) |
@@ -34,7 +34,7 @@ This firmware has no Bluetooth, menu, clock or games. You do this at your own ri
 First time, through the chip's bootloader (USB in, hold KEY2, short capacitor C3 for a moment, release):
 
 ```
-wchisp flash bin/xecaz-demo-compo-bc08ab48.bin
+wchisp flash bin/xecaz-demo-compo-60894ea8.bin
 python3 tools/fxscene.py gfx/whoami.fx --send /dev/hidrawN
 ```
 
@@ -76,3 +76,27 @@ make KEY_COUNT=2 LED_PIN_T_B6=1 PREFIX=/path/to/riscv-none-embed-
 ## Licence
 
 Apache License 2.0, as the firmware it is based on. The font comes from FOSSASIA's Badge Magic app.
+
+## After the review
+
+The review of this pull request found faults in the demo's own code, in the tools and in the code taken over
+from this repository's `src`. They are fixed here; the list is in the commit message. In short:
+
+- Engine and tools: the wormhole's depth and `glitch=` shared one byte (three scenes of the demo had the wrong
+  depth), a cube ring with a too small radius divided by zero, and several faults in `fxscene.py`,
+  `fxspeed.py`, `fwupdate.py`, `fxsim.c` and `build-fw.sh`.
+- USB: DATA0/1 kept per direction, repeated packets not handed on twice, unknown control requests stalled,
+  answers cut to the length the host asks for, serial port (CDC) requests answered, state cleared on a bus
+  reset.
+- Messages and display code from upstream: the "wang" receiver (sizes in 32 bits, bounds, a time-out), stored
+  sizes checked, a leak in `bmlist_drop()`, the splash cut at the display's width, the laser animation, mode
+  bytes checked.
+- `KEY_COUNT=4` builds again (`auxbtn.c` no longer needs the Bluetooth library); `BLEsecurity.md` is gone, this
+  firmware has no Bluetooth.
+
+Tested on one badge (B1144C_250901, 2 keys) with the image in `bin/`: it enumerates on Linux with the same
+descriptors as before (apart from the serial string and `iConfiguration`), takes a firmware update and a scene
+through the new USB code, the serial port opens at once, an unfinished message transfer no longer blocks what
+is sent after it, pictures can be streamed over a playing scene, and the demo runs at 74 to 77 pictures a
+second with 8.6 ms for the slowest picture. Not tested: a full "wang" message upload, the 1-bit animations and
+the splash on the display (nobody looked), `KEY_COUNT=4` on hardware (it only was built), Windows and macOS.

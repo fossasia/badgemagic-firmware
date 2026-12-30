@@ -61,12 +61,13 @@ def main():
     ap.add_argument("--blind", action="store_true", help="do not ask the badge for answers")
     a = ap.parse_args()
 
-    image = open(a.image, "rb").read()
-    if len(image) % 256:
-        image += b"\xff" * (256 - len(image) % 256)
-    crc = zlib.crc32(image)
-    mark, stamp = stamp_of(image)
-    if not a.erase:
+    image, crc, mark, stamp = b"", 0, None, 0
+    if not a.erase:  # erasing a waiting image needs no image file
+        image = open(a.image, "rb").read()
+        if len(image) % 256:
+            image += b"\xff" * (256 - len(image) % 256)
+        crc = zlib.crc32(image)
+        mark, stamp = stamp_of(image)
         print(f"{a.image}: {len(image)} bytes with padding, CRC-32 {crc:08x}")
         print(f"build mark: {mark!r}, shows on USB as release {stamp:04x}" if mark else "no build mark in this image")
         if len(image) > LIMIT:

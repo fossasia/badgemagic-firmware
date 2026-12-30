@@ -144,60 +144,92 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 	return 0;
 }
 
+/* State of a "wang" transfer over USB that is being put together */
+static uint16_t usb_rx_len;
+static uint32_t usb_data_len, usb_rx_last;
+static uint8_t *usb_data;
+
+/* Forget a transfer that was begun and not finished. Called on a USB bus
+ * reset (the cable was pulled, or the host starts over), and from the
+ * receiver when the transfer has stood still for two seconds: without it
+ * everything sent afterwards, "wang" headers and commands alike, would be
+ * taken for the rest of the old message. */
+void legacy_usb_reset(void)
+{
+	free(usb_data);
+	usb_data = NULL;
+	usb_rx_len = 0;
+	usb_data_len = 0;
+}
+
 int legacy_usb_rx(uint8_t *buf, uint16_t len)
 {
-	static uint16_t rx_len, data_len;
-	static uint8_t *data;
-
 	PRINT("dump first 8 bytes: %02x %02x %02x %02x %02x %02x %02x %02x\n",
 				buf[0], buf[1], buf[2], buf[3],
 				buf[4], buf[5], buf[6], buf[7]);
 
-	if (rx_len == 0) {
+	/* this runs in the USB interrupt: the 32 kHz counter is read directly
+	 * (it starts again once a day: 43200 << 16) */
+	uint32_t now, again;
+	do {
+		now = R32_RTC_CNT_32K;
+		again = R32_RTC_CNT_32K;
+	} while (now != again);
+	uint32_t gone = now >= usb_rx_last ? now - usb_rx_last : now + (43200u << 16) - usb_rx_last;
+	if (usb_rx_len && gone > 2 * 32768u) // a transfer that stood still for 2 s is given up
+		legacy_usb_reset();
+	usb_rx_last = now;
+
+	if (usb_rx_len == 0) {
 		if (len > 4 && !memcmp(buf, "xgry", 4)) // one piece of a grey picture
 			return stream_grey(buf + 4, len - 4) ? -1 : 0;
 		if (len > 4 && !memcmp(buf, "xgrs", 4)) // store a grey animation
 			return store_grey(buf + 4, len - 4) ? -1 : 0;
 		if (len > 4 && !memcmp(buf, "xupd", 4)) // a new firmware
 			return fw_update_cmd(buf + 4, len - 4) ? -1 : 0;
-		if (memcmp(buf, "wang", 5))
+		if (len < 5 || memcmp(buf, "wang", 5))
 			return -1;
 
-		int init_len = len > LEGACY_HEADER_SIZE ? len : sizeof(data_legacy_t);
-		init_len += MAX_PACKET_SIZE;
-		data = malloc(init_len);
-		if (!data)
+		// room for the header however it is cut up, and one packet more
+		usb_data = malloc(LEGACY_HEADER_SIZE + 2 * MAX_PACKET_SIZE);
+		if (!usb_data)
 			return -3;
-		data_len = 0;
+		usb_data_len = 0;
 	}
 
-	memcpy(data + rx_len, buf, len);
-	rx_len += len;
+	/* never past the buffer: LEGACY_HEADER_SIZE + 2 packets until the
+	 * length is known, the length + 1 packet after that */
+	uint32_t room = usb_data_len ? usb_data_len + MAX_PACKET_SIZE
+			: LEGACY_HEADER_SIZE + 2 * MAX_PACKET_SIZE;
+	if (len > MAX_PACKET_SIZE || (uint32_t)usb_rx_len + len > room) {
+		legacy_usb_reset();
+		return -3;
+	}
+	memcpy(usb_data + usb_rx_len, buf, len);
+	usb_rx_len += len;
 
-	if (!data_len) {
-		data_legacy_t *d = (data_legacy_t *)data;
-		uint16_t n = bigendian16_sum(d->sizes, 8);
-		data_len = LEGACY_HEADER_SIZE + LED_ROWS * n;
+	/* the sizes are in the header: read them only when all of it is here */
+	if (!usb_data_len && usb_rx_len >= LEGACY_HEADER_SIZE) {
+		data_legacy_t *d = (data_legacy_t *)usb_data;
+		/* in 32 bits: 5953 columns * 11 would wrap to 11 in 16 */
+		uint32_t total = LEGACY_HEADER_SIZE + (uint32_t)LED_ROWS * bigendian16_sum(d->sizes, 8);
 		/* Reports come in whole packets: leave room for the padding of the
 		 * last one (upstream allocated data_len exactly and wrote past it). */
-		uint8_t *bigger = data_len <= 8192 + LEGACY_HEADER_SIZE ?
-				realloc(data, data_len + MAX_PACKET_SIZE) : NULL;
+		uint8_t *bigger = total <= LEGACY_STORE_MAX + LEGACY_HEADER_SIZE ?
+				realloc(usb_data, total + MAX_PACKET_SIZE) : NULL;
 		if (!bigger) { // too large or no memory: drop the transfer
-			free(data);
-			data = NULL;
-			rx_len = data_len = 0;
+			legacy_usb_reset();
 			return -3;
 		}
-		data = bigger;
+		usb_data = bigger;
+		usb_data_len = total;
 	}
 
-	if ((rx_len > LEGACY_HEADER_SIZE) && rx_len >= data_len) {
-		data_flatSave(data, data_len);
-		free(data);
+	if (usb_data_len && (usb_rx_len > LEGACY_HEADER_SIZE) && usb_rx_len >= usb_data_len) {
+		data_flatSave(usb_data, usb_data_len);
 		/* ready for the next transfer (upstream kept the old counters and
 		 * copied the next report into the freed buffer) */
-		data = NULL;
-		rx_len = data_len = 0;
+		legacy_usb_reset();
 		handle_after_rx();
 	}
 	return 0;

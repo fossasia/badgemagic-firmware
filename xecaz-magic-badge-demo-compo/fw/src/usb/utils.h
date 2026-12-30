@@ -23,6 +23,14 @@ void usb_flush();
 
 void set_handshake(uint8_t ep_num, int type, int tog, uint8_t len);
 void ctrl_ack();
+void ctrl_expect_out(void (*cb)(uint8_t *buf, uint16_t len));
+
+int usb_out_is_new(void);
+void usb_out_accept(uint8_t ep_num);
+void usb_in_load(uint8_t ep_num, uint8_t len);
+void usb_in_done(uint8_t ep_num);
+void usb_ep_restart(uint8_t ep_num, int in);
+void usb_eps_restart(void);
 
 void clear_handshake_sent_flag();
 int handshake_sent();

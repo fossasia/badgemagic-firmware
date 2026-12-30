@@ -158,13 +158,17 @@ void load_bmlist()
 		return; // There is no bitmap stored in flash
 
 	bm_t *curr_bm = bmlist_current();
+	int loaded = 0;
 
 	for (int i=0; i<8; i++) {
 		bm_t *bm = flash2newbm(i);
 		if (bm == NULL)
 			continue;
 		bmlist_append(bm);
+		loaded++;
 	}
+	if (!loaded) // nothing usable in the store: keep what is shown, the list must not run empty
+		return;
 	bmlist_gonext();
 
 	bmlist_drop(curr_bm);
@@ -195,8 +199,15 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 		};
 
 		bm_t *bm = bmlist_current();
-		if (animations[LEGACY_GET_ANIMATION(bm->modes)])
-			if (animations[LEGACY_GET_ANIMATION(bm->modes)](bm, fb) == 0
+		/* the mode byte comes from an upload as it is: an animation number
+		 * beyond the table, or a speed above 8, must not be used */
+		unsigned ani = LEGACY_GET_ANIMATION(bm->modes), spd = LEGACY_GET_SPEED(bm->modes);
+		if (ani >= sizeof(animations) / sizeof(animations[0]))
+			ani = 0;
+		if (spd > 7)
+			spd = 7;
+		if (animations[ani])
+			if (animations[ani](bm, fb) == 0
 				&& is_play_sequentially) {
 				bm->anim_step = 0;
 				bmlist_gonext();
@@ -208,7 +219,7 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 			ani_marque(bm, fb, marque_step);
 		}
 
-		uint32_t t = ANI_SPEED_STRATEGY(LEGACY_GET_SPEED(bm->modes));
+		uint32_t t = ANI_SPEED_STRATEGY(spd);
 		tmos_start_task(common_taskid, ANI_NEXT_STEP, t / 625);
 
 		return events ^ ANI_NEXT_STEP;
@@ -429,6 +440,9 @@ static void grey_pack(const uint8_t *lv, volatile uint16_t (*dst)[LED_COLS])
 	}
 }
 
+static volatile uint8_t grey_packing; // 1 + the buffer the scene is being packed into, or 0
+static uint8_t stream_back = 0xff;    // the buffer a streamed picture is put together in
+
 static void grey_play_step()
 {
 	static uint8_t pic[GREY_PIC_SIZE];
@@ -468,6 +482,13 @@ static void grey_play_step()
 						if ((font3x5[txt[k] - ' '][i] >> row) & 1)
 							lv[(row + 1) * FX_W + 1 + k * 4 + i] = 15;
 		}
+		/* USB (an interrupt) may have stopped the scene while this picture
+		 * was drawn; grey_packing tells it which buffer not to use */
+		grey_packing = back + 1;
+		if (!grey_playing || !grey_fx) {
+			grey_packing = 0;
+			return;
+		}
 		grey_pack(lv, grey_fb[back]);
 		// drawing and packing together: what one picture costs
 		uint32_t took = (R32_RTC_CNT_32K - c0) & 0xffff;
@@ -477,6 +498,13 @@ static void grey_play_step()
 		pr_sum += took;
 		if (took > pr_worst)
 			pr_worst = took;
+		uint32_t irq;
+		SYS_DisableAllIrq(&irq);
+		if (!grey_playing || !grey_fx) { // stopped meanwhile: this picture is not shown
+			grey_packing = 0;
+			SYS_RecoverIrq(irq);
+			return;
+		}
 		if (grey_on) {
 			grey_swap = back + 1; // taken over by the display interrupt
 		} else {
@@ -484,6 +512,8 @@ static void grey_play_step()
 			grey_front = back;
 			grey_on = 1;
 		}
+		grey_packing = 0;
+		SYS_RecoverIrq(irq);
 		/* the next picture is due fx_ticks after this one began, not
 		 * after it was finished (measured 2026-12-29: 11 ms of drawing on
 		 * top of the 25 ms gave 23 pictures a second) */
@@ -493,9 +523,23 @@ static void grey_play_step()
 		return;
 	}
 	EEPROM_READ(GREY_STORE_OFFS + 8 + grey_i * GREY_PIC_SIZE, pic, sizeof(pic));
+	grey_packing = back + 1; // as above: USB may stop the animation at any moment
+	if (!grey_playing) {
+		grey_packing = 0;
+		return;
+	}
 	grey_unpack(back, 0, LED_COLS / 2, pic + 1);
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	if (!grey_playing) {
+		grey_packing = 0;
+		SYS_RecoverIrq(irq);
+		return;
+	}
 	grey_front = back;
 	grey_on = 1;
+	grey_packing = 0;
+	SYS_RecoverIrq(irq);
 	if (++grey_i >= grey_n)
 		grey_i = 0;
 	// 20 ms = 32 system ticks of 625 us
@@ -798,7 +842,28 @@ uint8_t stream_grey(uint8_t *params, uint16_t len)
 		return 0;
 	}
 
-	int back = !grey_front;
+	/* A scene or stored animation that is playing stops at the first piece,
+	 * not at the commit: it would go on swapping buffers under the picture
+	 * that is being put together. What it showed last stays until then. */
+	if (grey_playing) {
+		tmos_stop_task(common_taskid, GREY_NEXT);
+		grey_playing = 0;
+		grey_fx = 0;
+		grey_swap = 0;
+		streaming_enabled = 1;
+		stream_back = 0xff;
+	}
+	/* a buffer that is neither on show nor being written by a picture of
+	 * the scene that was still in the works */
+	if (stream_back > 2 || stream_back == grey_front) {
+		int b = 0;
+		while (b == grey_front || b + 1 == grey_packing)
+			b++;
+		stream_back = b;
+		if (grey_on) // it starts as what is on show, so a part may be sent
+			memcpy((void *)grey_fb[b], (void *)grey_fb[grey_front], sizeof(grey_fb[b]));
+	}
+	int back = stream_back;
 
 	if (flags & GREY_F_CLEAR)
 		memset((void *)grey_fb[back], 0, sizeof(grey_fb[back]));
@@ -823,9 +888,9 @@ uint8_t stream_grey(uint8_t *params, uint16_t len)
 		}
 		grey_front = back;
 		grey_on = 1;
-		/* the new back buffer starts as a copy, so a sender may update
-		 * only part of the picture */
-		memcpy((void *)grey_fb[!back], (void *)grey_fb[back], sizeof(grey_fb[back]));
+		/* the next piece picks a new buffer, which starts as a copy of this
+		 * one, so a sender may update only part of the picture */
+		stream_back = 0xff;
 	}
 	return 0;
 }

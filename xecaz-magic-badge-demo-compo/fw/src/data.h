@@ -45,6 +45,7 @@ enum ANIMATION_MODES {
 static inline uint16_t bswap16(uint16_t i) {
 	return (i >> 8) | (i << 8);
 }
+#define LEGACY_STORE_MAX (8192) // bytes of message bitmaps after the header
 uint32_t bigendian16_sum(uint16_t *s, int len);
 
 uint32_t data_flatSave(uint8_t *data, uint32_t len);

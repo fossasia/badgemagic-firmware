@@ -91,10 +91,38 @@ static USB_ENDP_DESCR rx_ep_desc = {
 	.bInterval = 0xff
 };
 
+/* What a host sets and reads back; nothing here depends on it (there is
+ * no real serial line), but a request must be answered or the host waits
+ * for its time-out on every open of the port. */
+static uint8_t line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 }; // 115200 8N1
+
+static void line_coding_in(uint8_t *buf, uint16_t len)
+{
+	if (len >= sizeof(line_coding))
+		memcpy(line_coding, buf, sizeof(line_coding));
+}
+
 static void cdc_request_handler(USB_SETUP_REQ * request)
 {
 	_TRACE();
-	// Handle CDC Class Request here
+	if ((request->bRequestType & USB_REQ_TYP_MASK) != USB_REQ_TYP_CLASS)
+		return; // not a class request: stalled by the caller
+
+	switch (request->bRequest) {
+	case 0x20: // SET_LINE_CODING: seven bytes follow
+		ctrl_expect_out(line_coding_in);
+		ctrl_ack();
+		break;
+	case 0x21: // GET_LINE_CODING
+		ctrl_start_load_block(line_coding, sizeof(line_coding));
+		break;
+	case 0x22: // SET_CONTROL_LINE_STATE (DTR, RTS): nothing to switch
+	case 0x23: // SEND_BREAK
+		ctrl_ack();
+		break;
+	default: // stalled by the caller
+		break;
+	}
 }
 
 static void noti_ep_handler()
@@ -108,23 +136,19 @@ static volatile uint16_t transferred;
 static void data_ep_handler()
 {
 	_TRACE();
-	static int tog;
-
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 	switch(token) {
 	case UIS_TOKEN_OUT:
+		if (!usb_out_is_new())
+			break; // a repeat: taken already
+		usb_out_accept(DATA_EP_NUM);
 		if (on_write)
 			on_write(data_ep_out, R8_USB_RX_LEN);
-		tog = !tog;
-		set_handshake(DATA_EP_NUM, USB_ACK, tog, 0);
 		break;
 
-	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(DATA_EP_NUM, USB_NAK, 1, 0);
-		}
+	case UIS_TOKEN_IN: // fetched by the host
+		usb_in_done(DATA_EP_NUM);
+		transferred = 1;
 		break;
 	
 	default:
@@ -139,13 +163,9 @@ void cdc_fill_IN(uint8_t *buf, uint8_t len)
 	if (len > tx_ep_desc.wMaxPacketSize)
 		return;
 
-	static int tog;
-
-	memcpy(data_ep_in, buf, len);
-	set_handshake(DATA_EP_NUM, USB_ACK, tog, len);
-
-	tog = !tog;
 	transferred = 0;
+	memcpy(data_ep_in, buf, len);
+	usb_in_load(DATA_EP_NUM, len);
 }
 
 static int wait_until_sent(uint16_t timeout_ms)

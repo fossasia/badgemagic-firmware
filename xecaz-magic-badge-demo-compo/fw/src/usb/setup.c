@@ -8,7 +8,7 @@ uint8_t *cfg_desc;
 
 // FIXME: here wasting 1KiB of ram
 void (*if_handlers[256])(USB_SETUP_REQ *request);
-void (*ep_handlers[7])();
+void (*ep_handlers[8])(); // endpoints 0..7
 
 /* Configuration Descriptor template */
 USB_CFG_DESCR cfg_static = {
@@ -17,7 +17,7 @@ USB_CFG_DESCR cfg_static = {
 	.wTotalLength = sizeof(USB_CFG_DESCR), // will be updated on cfg_desc_add()
 	.bNumInterfaces = 0, // will be updated on cfg_desc_add()
 	.bConfigurationValue = 0x01,
-	.iConfiguration = 4,
+	.iConfiguration = 0, // no string (4 named one that does not exist)
 	.bmAttributes = 0xA0,
 	.MaxPower = 50 // mA
 };
@@ -45,7 +45,7 @@ void cfg_desc_append(void *desc)
 
 int ep_cb_register(int ep_num, void (*cb)())
 {
-	if (ep_num > 8)
+	if (ep_num < 0 || ep_num > 7)
 		return -1;
 	if (ep_handlers[ep_num]) // already registerd
 		return -1;

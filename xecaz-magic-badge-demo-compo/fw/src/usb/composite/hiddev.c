@@ -95,7 +95,7 @@ static void hid_request_handler(USB_SETUP_REQ * request)
 		{
 		case USB_DESCR_TYP_REPORT:
 			PRINT("- USB_DESCR_TYP_REPORT\n");
-			ctrl_start_load_block(report_desc, sizeof(report_desc));
+			ctrl_start_load_block((void *)report_desc, sizeof(report_desc)); // cut to wLength there
 			break;
 
 		default:
@@ -137,33 +137,26 @@ static void hid_request_handler(USB_SETUP_REQ * request)
 }
 
 static volatile uint16_t transferred;
-static volatile uint8_t in_queued; // the receive callback has put an answer up
 
 static void ep_handler()
 {
 	_TRACE();
-	static int tog;
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 
 	switch(token) {
 	case UIS_TOKEN_OUT:
-		in_queued = 0;
+		if (!usb_out_is_new())
+			break; // a repeat of the report before: taken already
+		usb_out_accept(EP_NUM);
 		if (on_write)
 			on_write(ep_out, R8_USB_RX_LEN);
-		/* upstream always loaded an empty IN packet here, which threw away
-		 * an answer the callback had just put up */
-		if (!in_queued)
-			set_handshake(EP_NUM, USB_ACK, tog, 0);
-		tog = !tog;
+		/* (upstream loaded an empty IN packet here, which threw away an
+		 * answer the callback had just put up) */
 		break;
 
-	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(EP_NUM, USB_NAK, 1, 0);
-		}
-		break;
+	case UIS_TOKEN_IN: // the answer was fetched
+		usb_in_done(EP_NUM);
+		transferred = 1;
 		break;
 	
 	default:
@@ -178,14 +171,9 @@ void hiddev_fill_IN(uint8_t *buf, uint8_t len)
 	if (len > read_ep_desc.wMaxPacketSize)
 		return;
 
-	static int tog;
-
-	memcpy(ep_in, buf, len);
-	set_handshake(EP_NUM, USB_ACK, tog, len);
-
-	tog = !tog;
 	transferred = 0;
-	in_queued = 1;
+	memcpy(ep_in, buf, len);
+	usb_in_load(EP_NUM, len);
 }
 
 static int wait_until_sent(uint16_t timeout_ms)

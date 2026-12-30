@@ -1,5 +1,5 @@
 #include "CH58x_common.h"
-#include "CH58xBLE_LIB.h"
+#include "sched.h"
 #include <stdbool.h>
 #include "auxbtn.h"
 #include "debug.h"
@@ -113,13 +113,6 @@ static void auxbtn_tick()
 
 static uint16_t auxbtn_task(tmosTaskID id, uint16_t events)
 {
-    if (events & SYS_EVENT_MSG) {
-        uint8 *pMsg = tmos_msg_receive(auxbtn_task_id);
-        if (pMsg != NULL)
-            tmos_msg_deallocate(pMsg);
-        return (events ^ SYS_EVENT_MSG);
-    }
-
     if (events & AUXBTN_POLL) {
         auxbtn_poll();
         auxbtn_tick();

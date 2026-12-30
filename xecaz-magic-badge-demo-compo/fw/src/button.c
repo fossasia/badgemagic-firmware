@@ -34,6 +34,10 @@ void btn_init()
 
 void btn_init_task(void)
 {
+	/* presses from before the task existed (during the start) are dropped:
+	 * nothing would act on them until some later, unrelated press */
+	for (int i = 0; i < KEY_INDEX; i++)
+		onePressPending[i] = longPressPending[i] = false;
 	button_task_id = TMOS_ProcessEventRegister(btn_task);
 }
 

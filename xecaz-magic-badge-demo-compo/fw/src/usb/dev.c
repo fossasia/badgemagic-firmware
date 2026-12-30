@@ -53,31 +53,27 @@ static uint16_t product_info[] = {
 	'M', 'a', 'g', 'i', 'c'
 };
 
-static uint16_t serial_number[] = {
-#ifndef HARDWARE_REV1
-	4 +
-#endif
-	(12 + sizeof(VERSION_ABBR) - 1) * 2 | /* bLength */
-	0x03 << 8, /* bDescriptorType */
+/* "BM1144-C fw: " and the version, put together when asked for, so that
+ * the length in the descriptor always is the length of what follows (the
+ * fixed table took nine letters of VERSION whatever its length, and worked
+ * the length out from VERSION_ABBR) */
+static uint16_t serial_number[1 + 40];
 
-	/* bString */
-	'B', 'M', '1', '1', '4', '4', 
+static void *serial_desc(void)
+{
+	static const char head[] = "BM1144"
 #ifndef HARDWARE_REV1
-	'-', 'C',
+		"-C"
 #endif
-	' ',
-	'f', 'w', ':',' ',
-	/* vX.Y */
-	VERSION[0],
-	VERSION[1],
-	VERSION[2],
-	VERSION[3],
-	VERSION[4],
-	VERSION[5],
-	VERSION[6],
-	VERSION[7],
-	VERSION[8]
-};
+		" fw: ";
+	int n = 0;
+	for (const char *p = head; *p; p++)
+		serial_number[++n] = *p;
+	for (const char *p = VERSION; *p && n < 40; p++)
+		serial_number[++n] = *p;
+	serial_number[0] = (2 + 2 * n) | 0x03 << 8; // bLength, bDescriptorType
+	return serial_number;
+}
 
 static void desc_dev(USB_SETUP_REQ *request)
 {
@@ -86,20 +82,22 @@ static void desc_dev(USB_SETUP_REQ *request)
 
 static void desc_config(USB_SETUP_REQ *request)
 {
-	ctrl_start_load_block(cfg_desc, request->wLength);
+	/* all of it and no more; ctrl_start_load_block() cuts it down to what
+	 * the host asked for */
+	ctrl_start_load_block(cfg_desc, ((USB_CFG_DESCR *)cfg_desc)->wTotalLength);
 }
 
 static void desc_string(USB_SETUP_REQ *request)
 {
-	uint8_t *string_index[32] = {
+	uint8_t *strings[] = {
 		lang_desc,
-		vendor_info,
-		product_info,
-		serial_number
+		(uint8_t *)vendor_info,
+		(uint8_t *)product_info,
+		serial_desc()
 	};
 	uint8_t index = request->wValue & 0xff;
-	if (index <= sizeof(string_index))
-		ctrl_start_load_block(string_index[index], string_index[index][0]);
+	if (index < sizeof(strings) / sizeof(strings[0])) // any other: no answer here, the request is stalled
+		ctrl_start_load_block(strings[index], strings[index][0]);
 }
 
 static void dev_getDesc(USB_SETUP_REQ *request)
@@ -161,6 +159,7 @@ static void dev_setConfig(USB_SETUP_REQ *request)
 {
 	_TRACE();
 	devcfg = (request->wValue) & 0xff;
+	usb_eps_restart(); // the host begins every endpoint at DATA0 again
 	ctrl_ack();
 }
 

@@ -26,7 +26,8 @@ uint32_t data_flatSave(uint8_t *data, uint32_t len)
 
 void data_get_header(data_legacy_t *buf)
 {
-	EEPROM_READ(0, buf, LEGACY_HEADER_SIZE);
+	if (EEPROM_READ(0, buf, LEGACY_HEADER_SIZE)) // read failed: no header
+		memset(buf, 0, LEGACY_HEADER_SIZE);
 }
 
 uint16_t data_flash2newmem(uint8_t **chunk, uint32_t n)
@@ -37,17 +38,22 @@ uint16_t data_flash2newmem(uint8_t **chunk, uint32_t n)
 	if (memcmp(header.header, "wang", 5))
 		return 0;
 
-	uint16_t size = bswap16(header.sizes[n]) * LED_ROWS;
-	if (size == 0)
-		return 0;
-
-	uint16_t offs = LEGACY_HEADER_SIZE
+	/* in 32 bits: a stored size of 5958 columns * 11 would wrap to 2 in 16.
+	 * A message that does not lie inside the store is not taken. */
+	uint32_t size = (uint32_t)bswap16(header.sizes[n]) * LED_ROWS;
+	uint32_t offs = LEGACY_HEADER_SIZE
 		+ bigendian16_sum(header.sizes, n) * LED_ROWS;
+	if (size == 0 || offs + size > LEGACY_HEADER_SIZE + LEGACY_STORE_MAX)
+		return 0;
 
 	*chunk = malloc(size);
 	if (!*chunk) // no memory for this message: skip it instead of writing through NULL
 		return 0;
-	EEPROM_READ(offs, *chunk, size);
+	if (EEPROM_READ(offs, *chunk, size)) { // read failed: no message
+		free(*chunk);
+		*chunk = NULL;
+		return 0;
+	}
 	return size;
 }
 

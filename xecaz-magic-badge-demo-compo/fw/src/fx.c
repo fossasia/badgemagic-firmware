@@ -797,7 +797,10 @@ static void cube_at(uint8_t *out, int ox, int oy, int oz, int ax, int ay, int az
 		t = (x * cb + z * sb) >> 14; z = (z * cb - x * sb) >> 14; x = t; // about y
 		t = (x * cg - y * sg) >> 14; y = (x * sg + y * cg) >> 14; x = t; // about z
 		z += oz;
-		int k = (dist << 10) / (dist + z); // nearer is larger
+		int den = dist + z; // a corner at or behind the eye: as if just in front of it
+		if (den < 4)
+			den = 4;
+		int k = (dist << 10) / den; // nearer is larger
 		px[v] = FX_W * 8 + (((x + ox) * k) >> 10);
 		py[v] = FX_H * 8 + (((y + oy) * k) >> 10);
 		pz[v] = z;
@@ -916,8 +919,13 @@ void fx_frame(uint32_t now, uint8_t *out)
 		g_burst_left = 0;
 	}
 	uint32_t t = now - t0;
-	int w, h;
-	const uint8_t *d = img(st[1], &w, &h);
+	/* only the steps that show a picture have one in st[1]: the drawn
+	 * ones use that byte for other things */
+	int w = 0, h = 0;
+	const uint8_t *d = 0;
+	if (st[0] == K_VIEW || st[0] == K_BURST || st[0] == K_HINGE || st[0] == K_SINE
+			|| st[0] == K_CRUSH || st[0] == K_STROBE)
+		d = img(st[1], &w, &h);
 
 	if (st[0] == K_BURST) {
 		burst(d, w, h, t, dur, out);
@@ -1154,7 +1162,7 @@ void fx_frame(uint32_t now, uint8_t *out)
 		 * chosen so that the squares are as deep as they are wide:
 		 * log2(factor) * 256 = 1160 / nl. They move outwards: flying in. */
 		int step = 1160 / nl;
-		int full = (st[18] ? st[18] : 16) * 2; // quarter LEDs
+		int full = ((st[18] & 63) ? (st[18] & 63) : 16) * 2; // quarter LEDs (the top two bits are the glitch)
 		uint32_t ph = t * sp >> 4; // 256 = one ring
 		int nr = 0;
 		for (; nr < TUNNEL_RINGS; nr++) {

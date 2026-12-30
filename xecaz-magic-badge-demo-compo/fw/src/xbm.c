@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <memory.h>
 #include "debug.h"
+#include "leddrv.h"
 
 /**
  * Draw bitmap file to fb at (col, row)
@@ -25,6 +26,8 @@ void xbm2fb(xbm_t *xbm, uint16_t *fb, int col, int row)
 		}
 	}
 	for (int i=0; i < xbm->w; i++) {
+		if (col + i < 0 || col + i >= LED_COLS)
+			continue; // a wider picture is cut off at the display's edge
 		fb[col+i] = tmpfb[i];
 	}
 	free(tmpfb);
@@ -36,7 +39,7 @@ void xbm2fb_dirty(xbm_t *xbm, uint16_t *fb, int col, int row)
 	int W = ALIGN_8BIT(xbm->w);
 
 	for (int h = 0; h < xbm->h; h++) {
-		for (int w = 0; w < W; w++) {
+		for (int w = 0; w < W && w < LED_COLS; w++) {
 			fb[w] |= ((xbm->bits[h*(W/8) + w/8] >> (w % 8)) & 0x01) << (h+row);
 		}
 	}

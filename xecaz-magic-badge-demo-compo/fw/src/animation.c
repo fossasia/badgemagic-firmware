@@ -273,7 +273,13 @@ static void still(bm_t *bm, uint16_t *fb, int frame)
 static void laser_in(bm_t *bm, uint16_t *fb, int step, int frame, int x_offset)
 {
 	int content_cols = LED_COLS - x_offset;
-	int c = mod(step, content_cols);
+	/* step runs -LED_COLS .. -1. A text narrower than the display is done
+	 * early and stays; it must not start over (mod() made it wrap) */
+	int c = step + LED_COLS;
+	if (c < 0)
+		c = 0;
+	if (c > content_cols)
+		c = content_cols;
 	int frame_start = frame * LED_COLS;
 
 	int i = 0;
@@ -290,7 +296,7 @@ static void laser_in(bm_t *bm, uint16_t *fb, int step, int frame, int x_offset)
 static void laser_out(bm_t *bm, uint16_t *fb, int step, int frame, int x_offset)
 {
 	int content_cols = LED_COLS - x_offset;
-	int c = mod(step, content_cols);
+	int c = step < 0 ? 0 : step > content_cols ? content_cols : step; // gone early, not drawn again
 	int frame_start = frame * LED_COLS;
 
 	int i = 0;

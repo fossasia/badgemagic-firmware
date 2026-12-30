@@ -18,7 +18,13 @@ int main(int argc, char **argv)
 		fprintf(stderr, "the engine refuses this scene\n");
 		return 1;
 	}
-	int fps = atoi(argv[2]), n = (int)(atof(argv[3]) * fps);
+	int fps = atoi(argv[2]);
+	double want = atof(argv[3]) * fps;
+	if (fps < 1)
+		return 2;
+	int n = (int)want;
+	if (n < want) // a stretch shorter than one picture still gets one
+		n++;
 	for (int i = 0; i < n; i++) {
 		fx_frame(1000 + i * 1000 / fps, out);
 		fwrite(out, 1, sizeof(out), stdout);

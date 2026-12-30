@@ -25,13 +25,39 @@ def ask(fd):
     return None
 
 
+DRAWN = ("dark", "plasma", "moire", "wormhole", "cubes", "checkwave", "gradient", "stars", "raster", "mandel")
+
+
+def steps_of(script):
+    """the scene's steps as (text, ms), read the way fxscene.py reads them"""
+    out = []
+    for ln in open(script):
+        ln = ln.split("#")[0].strip()
+        w = ln.split()
+        if not w or w[0] in ("rate", "fade", "image", "text"):
+            continue
+        pos = [x for x in w[1:] if "=" not in x]
+        if w[0] == "stop":
+            ms = 0
+        elif w[0] in DRAWN:
+            ms = int(pos[0])  # MS comes first
+        else:
+            ms = int(pos[1])  # NAME MS
+        out.append((ln, ms))
+    return out
+
+
 def main():
     script = sys.argv[1]
     dev = next((a for a in sys.argv[2:] if a.startswith("/dev/")), "/dev/hidraw0")
-    lines = [ln.strip() for ln in open(script) if ln.split() and ln.split()[0] not in
-             ("#", "rate", "fade", "image", "text") and not ln.startswith("#")]
-    total = sum(0 if len(w) < 2 else int(w[1]) if w[1].isdigit() else int(w[2])
-                for w in (ln.split() for ln in lines)) / 1000  # "stop" has no time
+    loops = 1
+    if "--loops" in sys.argv:
+        loops = int(sys.argv[sys.argv.index("--loops") + 1])
+        if loops < 1:
+            sys.exit("--loops must be 1 or more")
+    steps = steps_of(script)
+    lines = [ln for ln, _ in steps]
+    total = loops * sum(ms for _, ms in steps) / 1000
     fd = os.open(dev, os.O_RDWR)
     ask(fd)
     stat = {}

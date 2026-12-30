@@ -39,12 +39,79 @@ static void __handshake(uint8_t ep_num, int dir, int type, int tog, uint8_t len)
 	PRINT("Loaded %d byte, DATA%d with an %s to EP%dIN.\n",
 			len, tog != 0, type_mean[type], ep_num);
 
-	uint8_t ctrl = type << (dir ? 0 : 2);
-	ctrl |= (tog) ? RB_UEP_T_TOG : RB_UEP_R_TOG;
+	/* only the half of the register that belongs to this direction is
+	 * written: the other direction's answer and DATA0/1 state stay (they
+	 * were overwritten before, and the toggle bit was picked by the value
+	 * of tog instead of by the direction) */
+	uint8_t ctrl = *ctrl_regs[ep_num];
+	if (dir) {
+		ctrl &= ~(MASK_UEP_T_RES | RB_UEP_T_TOG);
+		ctrl |= type | (tog ? RB_UEP_T_TOG : 0);
+		*len_regs[ep_num] = len;
+	} else {
+		ctrl &= ~(MASK_UEP_R_RES | RB_UEP_R_TOG);
+		ctrl |= (type << 2) | (tog ? RB_UEP_R_TOG : 0);
+	}
 
 	res_sent = 1;
-	*len_regs[ep_num] = len;
 	*ctrl_regs[ep_num] = ctrl;
+}
+
+/* Is the OUT packet that just came in a new one? A packet with the wrong
+ * DATA0/1 is a repeat (the host did not hear our ACK): the hardware has
+ * acknowledged it again, and it must not be handed on a second time. */
+int usb_out_is_new(void)
+{
+	res_sent = 1;
+	return (R8_USB_INT_ST & RB_UIS_TOG_OK) != 0;
+}
+
+/* A new OUT packet was taken: the next one has the other DATA0/1 */
+void usb_out_accept(uint8_t ep_num)
+{
+	if (ep_num > 7)
+		return;
+	*ctrl_regs[ep_num] ^= RB_UEP_R_TOG;
+	res_sent = 1;
+}
+
+/* Put len bytes up for the host's next IN; the DATA0/1 state is kept in
+ * the register and moves on in usb_in_done() */
+void usb_in_load(uint8_t ep_num, uint8_t len)
+{
+	if (ep_num > 7)
+		return;
+	*len_regs[ep_num] = len;
+	*ctrl_regs[ep_num] = (*ctrl_regs[ep_num] & ~MASK_UEP_T_RES) | UEP_T_RES_ACK;
+}
+
+/* The host has fetched the packet: the other DATA0/1 next time, and
+ * nothing to send until something new is put up */
+void usb_in_done(uint8_t ep_num)
+{
+	if (ep_num > 7)
+		return;
+	*ctrl_regs[ep_num] = ((*ctrl_regs[ep_num] ^ RB_UEP_T_TOG) & ~MASK_UEP_T_RES) | UEP_T_RES_NAK;
+	res_sent = 1;
+}
+
+/* One direction of an endpoint back to DATA0 (CLEAR_FEATURE ENDPOINT_HALT) */
+void usb_ep_restart(uint8_t ep_num, int in)
+{
+	if (ep_num > 7)
+		return;
+	if (in)
+		*ctrl_regs[ep_num] = (*ctrl_regs[ep_num] & ~(RB_UEP_T_TOG | MASK_UEP_T_RES)) | UEP_T_RES_NAK;
+	else
+		*ctrl_regs[ep_num] = (*ctrl_regs[ep_num] & ~(RB_UEP_R_TOG | MASK_UEP_R_RES)) | UEP_R_RES_ACK;
+}
+
+/* Every data endpoint back to DATA0, nothing to send (bus reset,
+ * SET_CONFIGURATION: the host starts at DATA0 then too) */
+void usb_eps_restart(void)
+{
+	for (int i = 1; i < 8; i++)
+		*ctrl_regs[i] = UEP_R_RES_ACK | UEP_T_RES_NAK;
 }
 
 void set_handshake(uint8_t ep_num, int type, int tog, uint8_t len)
