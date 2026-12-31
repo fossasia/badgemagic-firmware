@@ -16,6 +16,7 @@ before flashing.
 | [rustbadge](https://git.chaostreffbern.ch/ceemos/rustbadge) | Work-in-progress demo firmware in Rust. No Bluetooth or power management, the graphics are changed in the source code. |
 | [badgewitch](https://puck.moe/git/badgewitch) | Firmware with Bluetooth, including bonding, and USB over HID and CDC-ACM as in this firmware. |
 | [badge.magic.xecaz](https://github.com/xecaz/badge.magic.xecaz) | Demo-scene fork of this firmware built around an effects engine: 16 brightness levels per LED at about 76 pictures per second, firmware update over USB. No Bluetooth, menu, clock or games. |
+| [badgefun](https://github.com/taxfromdk/badgefun) | Fork of this firmware that keeps Bluetooth, USB, menu, clock and games and adds a reel of scenes drawn in real time: fluid simulation, Mandelbrot zoom, Menger sponge flight, fireworks, wire-frame teapot and more, in 256 brightness levels measured with a camera. Flashes over USB without the button, and can show its frames live in a web browser. Developed on the USB-C board with two buttons. |
 
 ## Supported Hardware
 
