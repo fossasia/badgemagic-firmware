@@ -79,27 +79,43 @@ static uint16_t serial_number[] = {
 	VERSION[8]
 };
 
+/* Never send more than the host asked for (wLength), nor more than the
+descriptor holds. macOS first requests only 8 bytes of the device descriptor;
+answering with all 18 is a babble error and enumeration fails. */
+static inline uint16_t min_len(uint16_t a, uint16_t b)
+{
+	return a < b ? a : b;
+}
+
 static void desc_dev(USB_SETUP_REQ *request)
 {
-	ctrl_start_load_block(&dev_desc, dev_desc.bLength);
+	ctrl_start_load_block(&dev_desc,
+		min_len(dev_desc.bLength, request->wLength));
 }
 
 static void desc_config(USB_SETUP_REQ *request)
 {
-	ctrl_start_load_block(cfg_desc, request->wLength);
+	uint16_t total = ((USB_CFG_DESCR *)cfg_desc)->wTotalLength;
+	ctrl_start_load_block(cfg_desc, min_len(total, request->wLength));
 }
 
 static void desc_string(USB_SETUP_REQ *request)
 {
-	uint8_t *string_index[32] = {
+	uint8_t *string_index[] = {
 		lang_desc,
-		vendor_info,
-		product_info,
-		serial_number
+		(uint8_t *)vendor_info,
+		(uint8_t *)product_info,
+		(uint8_t *)serial_number
 	};
 	uint8_t index = request->wValue & 0xff;
-	if (index <= sizeof(string_index))
-		ctrl_start_load_block(string_index[index], string_index[index][0]);
+	if (index < sizeof(string_index) / sizeof(string_index[0])) {
+		ctrl_start_load_block(string_index[index],
+			min_len(string_index[index][0], request->wLength));
+	} else {
+		/* Unknown string (e.g. iConfiguration = 4): STALL instead of
+		reading through a NULL pointer */
+		set_handshake(0, USB_STALL, 1, 0);
+	}
 }
 
 static void dev_getDesc(USB_SETUP_REQ *request)
