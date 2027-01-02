@@ -122,7 +122,7 @@ static const pindesc_t led_pins[LED_PINCOUNT] = {
 #if defined(HARDWARE_REV3) || defined(LED_T_PB6)
 	PINDESC(B, 6), // T
 #else
-	PINDESC(B, 23), // T
+	PINDESC(B, 6), // T
 #endif
 	PINDESC(B, 21), // U
 	PINDESC(B, 20), // V
