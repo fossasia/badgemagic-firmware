@@ -6,6 +6,12 @@
 
 void poweroff()
 {
+	// The button on KEY1_PIN also wakes the badge: wait for its release and
+	// let the contacts settle, or the bounce powers the badge back on.
+	while (KEY1_IS_DOWN())
+		DelayMs(10);
+	DelayMs(50);
+
 	// Stop wasting energy
 	GPIOA_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
